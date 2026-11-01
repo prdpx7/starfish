@@ -107,6 +107,53 @@ class TvScreensTest {
     }
 
     @Test
+    fun confirmedEmptySearchOffersScopedRecovery() {
+        val request =
+            RequestStatus(
+                1,
+                123,
+                "movie",
+                "The Last Orbit",
+                stage = "not_found",
+                allowedActions = listOf("search"),
+                evidence =
+                    listOf(
+                        "The search completed and all 4 configured sources successfully returned zero hits."
+                    ),
+            )
+        render { RequestJourney(LibraryState(booting = false, request = request), model) }
+        compose.onNodeWithText("No torrent found yet").assertIsDisplayed()
+        compose.onNodeWithText("Search again").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("Check again").assertIsDisplayed()
+        compose.onNodeWithText("Play now", substring = true).assertDoesNotExist()
+        capture("request-not-found-tv")
+    }
+
+    @Test
+    fun unavailableTransferKeepsExplicitlyStaleProgress() {
+        val request =
+            RequestStatus(
+                2,
+                123,
+                "movie",
+                "The Last Orbit",
+                stage = "unknown",
+                percent = 64.0,
+                progressStale = true,
+                progressUpdatedAt = "2026-11-01T15:00:00Z",
+                evidence =
+                    listOf(
+                        "Transfer status could not be refreshed. The percentage is the last confirmed value."
+                    ),
+            )
+        render { RequestJourney(LibraryState(booting = false, request = request), model) }
+        compose.onNodeWithText("Last confirmed: 64% downloaded").assertIsDisplayed()
+        compose.onNodeWithText("Search again").assertDoesNotExist()
+        compose.onNodeWithText("Play now", substring = true).assertDoesNotExist()
+        capture("request-stale-tv")
+    }
+
+    @Test
     fun importFailureOffersEvidenceInsteadOfPlay() {
         val request =
             RequestStatus(
@@ -120,7 +167,7 @@ class TvScreensTest {
             )
         render { RequestJourney(LibraryState(booting = false, request = request), model) }
         compose.onNodeWithText("Import needs attention").assertIsDisplayed()
-        compose.onNodeWithText("Play now").assertDoesNotExist()
+        compose.onNodeWithText("Play now", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Check again").assertIsDisplayed()
         capture("request-import-failed-tv")
     }

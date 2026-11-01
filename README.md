@@ -17,7 +17,7 @@ npm start
 # http://localhost:4173
 ```
 
-No npm packages are required. For another device on your LAN, use `HOST=0.0.0.0 npm start` on a trusted network and open the host's LAN address. This server serves the mock only; it does not expose upstream source, documentation or credentials.
+No npm packages are required. For another device on your LAN, use `HOST=0.0.0.0 npm start` on a trusted network and open the host's LAN address. This server serves the browser reference and explicitly allowed native review images/APK; it does not expose upstream source, documentation, runtime logs or credentials.
 
 Try Discover → Somewhere Wild → Request season 1 → View journey → Try a different outcome → Ready to watch → Play now. Use Requests → View journey to inspect no-results, rejected releases, indexer outages, stalled downloads and import failures. Recovery actions change sample state. Save titles to My List, search genres, change subtitle preferences, seek and reopen the mock player. TV preview accepts arrow keys, Enter and Escape. Preferences and progress persist locally where browser storage is available. Reset demo is in the profile/preferences screen.
 
@@ -55,7 +55,7 @@ npm run feedback:watch    # rerun automatically after source/artwork/test change
 
 The watcher writes `artifacts/feedback.json` and `artifacts/review.html`, retaining the prior screenshots in `artifacts/previous/`. While the preview server is running, open `/review` to inspect the report. Screenshots cover desktop, phone, TV, requests, and failure details. Tests cover five viewport widths (320–1920px), runtime errors, image loading, navigation, request outcomes, retries, import gating, player resume and episode changes. Automation detects functional/layout failures; visual quality still requires screenshot inspection. The current redesign has been visually inspected and corrected.
 
-The Requests interface is a prototype: all evidence, speeds, counts, timestamps and recovery actions are simulated. `deriveAcquisition` is a tested normalization function for future service observations; real service adapters are not connected.
+The browser Requests interface uses simulated evidence, speeds, counts, timestamps and recovery actions. `deriveAcquisition` is its fixture normalization function. The native TV app uses the separate authenticated Pi service, whose live observation and recovery boundaries are documented in [implementation status](docs/IMPLEMENTATION_STATUS.md).
 
 ## Validation and upstream sources
 

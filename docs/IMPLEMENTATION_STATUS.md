@@ -9,7 +9,7 @@ Updated 2026-11-01. This document reports the implementation; the canonical spec
 - Media3 direct/compatible stream negotiation, native playback controls, seek/audio/subtitle access, session reporting and resume updates. Playback is actual media plumbing, not the browser mock's simulation; real-device compatibility/performance remains unverified.
 - Encrypted session storage backed by Android Keystore. HTTP clients and artwork transport reuse connections, reject redirects, and restrict media authorization to the configured origin.
 - Cached home metadata, bounded/paged library reads, cancellation/debounce, lazy artwork, and scoped request refresh while the Requests UI is resumed. No per-card detail fetch or focus-triggered row reload.
-- Node 24 Pi service with Seerr viewer authentication, catalog discovery/search, explicit season requests, owned-request status, Radarr/qBittorrent observation where configured, stage history, encrypted SQLite sessions and logout.
+- Node 24 Pi service with Seerr viewer authentication, catalog discovery/search, explicit season requests, owned-request status, Radarr/qBittorrent observation where configured, stage history, encrypted SQLite sessions and logout. Standard movie searches correlate Radarr commands with bounded Prowlarr query history; owned approved requests can trigger a scoped search again. Missing telemetry stays unknown. Last-confirmed transfer progress survives outages and service restarts with an explicit stale label.
 - Default Gitleaks staged hook plus history scan in CI, Android/KMP build checks, service tests and native render-test source.
 
 ## Run and install
@@ -24,7 +24,7 @@ Standard build with JDK 21 and Android SDK 35:
 
 ```sh
 ./gradlew :shared:jvmTest :apps:tv:assembleDebug :apps:tv:lintDebug
-node --test services/finesse/tests/server.test.mjs
+node --test services/finesse/tests/*.test.mjs
 ./gradlew :apps:tv:testDebugUnitTest
 ```
 
@@ -36,7 +36,7 @@ On this ARM64 Pi, Google's Linux resource compiler is run through a local x86 bu
 
 - Debug APK assembly and signing verification passed.
 - Eight KMP tests passed.
-- Three native Compose render/semantics tests passed (Robolectric API 34, 960×540). Captures were inspected; text contrast and failure-cause placement were corrected.
+- Five native Compose render/semantics tests passed (Robolectric API 34, 960×540). Coverage includes connection, Home, import failure, confirmed empty search and stale transfer progress. Captures are visually reviewed as part of the feedback loop.
 - Android lint passed with no errors; dependency/update and platform-style warnings remain for release work.
 - Service ownership, conservative state derivation, duplicate prevention, encrypted persistence and logout fixture test passed.
 - The running service liveness endpoint responds; anonymous request access returns 401. No authenticated real-content acquisition/playback test or physical TV benchmark has been claimed.
@@ -45,8 +45,8 @@ On this ARM64 Pi, Google's Linux resource compiler is run through a local x86 bu
 
 - Validate installation, D-pad/focus/back behavior, playback, HDR/audio formats, codec selection, jank, input latency and networking on the actual TV.
 - Native capture/semantics tests now pass for connection, Home and import failure; their corrected images were inspected. Expand coverage to the rest of the native flows and test actual D-pad/focus/back behavior.
-- Add and verify per-source Prowlarr search telemetry. Current upstream search APIs can return empty results after errors, so this alpha refuses to invent a “no torrent found” result from an empty queue.
-- Complete Sonarr episode correlation, Bazarr subtitle acquisition, authenticated qBittorrent integration and permitted cause-specific recovery. Current retry is scoped to failed Seerr requests, not an indiscriminate download restart.
+- Verify per-source Prowlarr telemetry against an authorized real search. Fixture coverage includes incomplete/failed/stale/overlapping queries and duplicate source definitions. Title-only queries and unmapped sources deliberately cannot establish no-results. Standard Radarr is not used to mutate 4K requests; 4K readiness requires matching UHD source metadata.
+- Complete Sonarr episode correlation, Bazarr subtitle acquisition, authenticated qBittorrent integration and permitted cause-specific recovery. Retry is scoped to failed Seerr requests; Search again validates ownership, approval, provider identity and absence of an existing file/transfer before issuing one movie search.
 - Add TV pairing, autoplay/next-episode policy, broader preferences, complete season/episode pagination, cross-catalog bookmarks, notifications and offline/reconnect polish.
 - My List currently represents Jellyfin library favorites; missing catalog bookmarks are not yet implemented.
 - Native requests contain observed logical checkpoints; earlier checkpoints are not marked green merely by inference. Fixture/simulation controls remain confined to the browser prototype/tests.

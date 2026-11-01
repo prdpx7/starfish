@@ -31,6 +31,8 @@ data class RequestStatus(
     val overview: String = "",
     val stage: String,
     val percent: Double? = null,
+    val progressStale: Boolean = false,
+    val progressUpdatedAt: String? = null,
     val evidence: List<String> = emptyList(),
     val updatedAt: String = "",
     val requestedAt: String? = null,
@@ -38,6 +40,8 @@ data class RequestStatus(
     val seasons: List<Int> = emptyList(),
     val history: List<RequestEvent> = emptyList(),
     val jellyfinItemId: String? = null,
+    val allowedActions: List<String> = emptyList(),
+    val is4k: Boolean = false,
 )
 
 @Serializable data class RequestEvent(val stage: String, val observedAt: String)
@@ -108,6 +112,10 @@ class FinesseService(private val client: HttpClient) {
         client.post(endpoint(s, "/v1/requests/${request.id}/retry")) { authorize(s) }
     }
 
+    suspend fun searchRequest(s: Session, request: RequestStatus) {
+        client.post(endpoint(s, "/v1/requests/${request.id}/search")) { authorize(s) }
+    }
+
     suspend fun logout(s: Session) {
         if (s.serviceUrl != null)
             client.delete(endpoint(s, "/v1/sessions/current")) { authorize(s) }
@@ -126,7 +134,10 @@ fun requestLabel(stage: String) =
         "approval" -> "Waiting for approval"
         "denied" -> "Request not approved"
         "requested" -> "Request received"
+        "search_queued" -> "Search queued"
         "searching" -> "Finding a release"
+        "selecting" -> "Releases found"
+        "search_error" -> "Search needs attention"
         "not_found" -> "No torrent found yet"
         "rejected" -> "No suitable release"
         "indexer_error" -> "Search unavailable"
@@ -139,4 +150,33 @@ fun requestLabel(stage: String) =
         "ready" -> "Ready to watch"
         "failed" -> "Needs attention"
         else -> "Status unavailable"
+    }
+
+fun requestSummary(stage: String): String =
+    when (stage) {
+        "approval" -> "An owner needs to approve this request before acquisition can begin."
+        "denied" -> "An owner declined this request. It will not be downloaded."
+        "requested" ->
+            "Your request is saved. Waiting for the library manager to start acquisition."
+        "search_queued" ->
+            "The library manager accepted the search. It will run when a worker is available."
+        "searching" -> "Your sources are being checked for a matching release."
+        "not_found" ->
+            "The search finished, but your configured sources returned no releases. Nothing was sent to the downloader."
+        "selecting" ->
+            "Sources returned releases. The library manager will choose a copy that matches your quality and language rules."
+        "indexer_error" ->
+            "One or more sources could not finish the search. Availability is not confirmed."
+        "search_error" -> "The library manager could not finish the search. Your request is saved."
+        "rejected" -> "Releases were found, but none met your quality or language rules."
+        "downloading" -> "A matching release is downloading to your Pi."
+        "paused" -> "The transfer is paused. Downloaded data is kept."
+        "stalled" -> "The transfer is not receiving data. Its progress is kept."
+        "importing" -> "The transfer is complete. Waiting for the library manager to add the file."
+        "import_failed" ->
+            "The file downloaded, but the library manager could not import it. Check the cause below."
+        "scanning" -> "The file was imported. Waiting for Jellyfin to make it available."
+        "ready" ->
+            "The title is available in your library. Playback is checked when you press Play."
+        else -> "We could not confirm the current state. Check again for a fresh update."
     }

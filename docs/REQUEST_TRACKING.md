@@ -30,11 +30,21 @@ The downloaded Radarr source confirms `QueueResource` exposes `DownloadId`, `Tra
 
 `deriveAcquisition` accepts normalized observations and deliberately requires positive search evidence for “not found.” Download completion does not enable playback. Stale evidence does not establish current readiness. The fixture state machine and reducer have independent tests.
 
-## Current implementation boundary
+## Browser reference boundary
 
 This delivery implements the visual workflow, state model, sample evidence, local request history, scenario selector and simulated recovery actions. It does not poll the Pi or submit real search/download/import commands. Initial cards show an active download and a no-results case. New requests traverse the happy path using preview controls. Fixture evidence is explicitly labeled; no diagnostic is represented as an observation from the user's actual servers.
 
 Live integration next needs versioned adapters, per-user permission enforcement, server-owned credentials, persistent request/provider/hash mapping, webhook/poll reconciliation and actual error messages. Retry must issue a permitted command for the failed stage and then wait for a fresh observation; it must not simply declare success. Request cancellation and destructive file deletion are not exposed by this mock.
+
+## Native and Pi implementation
+
+The Android TV app and Pi service now have live authenticated discovery, explicit-scope Seerr requests, owned-request observations and scoped recovery. `services/finesse/acquisition.mjs` classifies search and transfer evidence; `server.mjs` performs bounded service reads and validates mutations. The browser scenario controls remain fixtures and never drive those service commands.
+
+A standard movie search must match Radarr's `MoviesSearch.body.movieIds` to the request's verified TMDB identity. A recent completed command is correlated to Prowlarr `indexerQuery` history by provider ID and its time window. All automatic-search sources must be mapped, covered and successful with known result counts before zero hits becomes `not_found`. Duplicate Radarr entries for one Prowlarr source count once. Missing pages, stale commands, overlapping windows, title-only queries and unmapped sources remain unconfirmed. Returned hits alone do not prove quality rejection or download selection.
+
+Source checks: `upstream/radarr/src/NzbDrone.Core/IndexerSearch/MoviesSearchCommand.cs`, Prowlarr's `HistoryService.Handle(IndexerQueryEvent)` and search-controller exception handling. The latter can return an empty response after errors; empty responses alone are therefore insufficient. Query URLs/credentials never enter client evidence. Real configured source mapping was checked read-only; actual acquisition commands were tested only against loopback fixtures.
+
+`POST /v1/requests/:id/search` revalidates ownership, approval, standard movie scope, provider identity, file absence and queue absence. Concurrent calls share one scoped command; UI acknowledgment says queued and waits for fresh observations. No arbitrary manager IDs, global searches, quality changes or file deletion are exposed. Transfer completion remains import pending. Unavailable telemetry retains explicitly stale last-confirmed progress; confirmed absence clears it. See [implementation status](IMPLEMENTATION_STATUS.md) for remaining adapters and hardware verification.
 
 ## Review loop
 

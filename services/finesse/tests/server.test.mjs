@@ -13,7 +13,24 @@ const start = (server) =>
 test("service enforces identity, request ownership and truthful progress, and persists encrypted sessions", async () => {
   const directory = await mkdtemp(join(tmpdir(), "finesse-service-test-"));
   let currentRequests = 0,
-    requestWrites = 0;
+    requestWrites = 0,
+    searchWrites = 0;
+  let libraryItems = [];
+  let queueUnavailable = false;
+  let commands = [],
+    history = [],
+    queue = [],
+    hasFile = false,
+    wrongMovie = false;
+  const now = Date.now();
+  const own = {
+    id: 10,
+    status: 2,
+    type: "movie",
+    createdAt: new Date(now - 60_000).toISOString(),
+    requestedBy: { id: 7 },
+    media: { tmdbId: 123, externalServiceId: 55 },
+  };
   const upstream = http.createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
     let result;
@@ -47,12 +64,49 @@ test("service enforces identity, request ownership and truthful progress, and pe
           },
         ],
       };
-    else if (req.url === "/api/v1/request/11")
+    else if (req.url === "/api/v1/request/10") result = own;
+    else if (req.url === "/api/v1/request/12")
+      result = { ...own, id: 12, status: 1 };
+    else if (req.url === "/api/v3/movie/55")
+      result = {
+        id: 55,
+        tmdbId: wrongMovie ? 999 : 123,
+        imdbId: "tt123",
+        hasFile,
+      };
+    else if (req.url === "/api/v3/indexer")
+      result = [1, 2, 2].map((id) => ({
+        id,
+        enableAutomaticSearch: true,
+        supportsSearch: true,
+        implementation: "Torznab",
+        fields: [{ name: "baseUrl", value: `http://prowlarr.invalid/${id}/` }],
+      }));
+    else if (req.url.startsWith("/api/v1/history?"))
+      result = { records: history, totalRecords: history.length };
+    else if (req.url === "/api/v3/command") {
+      if (req.method === "POST") {
+        searchWrites++;
+        commands = [
+          {
+            id: 99,
+            name: "MoviesSearch",
+            body: { movieIds: [55] },
+            status: "queued",
+            queued: new Date().toISOString(),
+          },
+        ];
+        result = commands[0];
+      } else result = commands;
+    } else if (req.url === "/api/v1/request/11")
       result = { id: 11, requestedBy: { id: 8 } };
-    else if (req.url.startsWith("/Items?")) result = { Items: [] };
+    else if (req.url.startsWith("/Items?")) result = { Items: libraryItems };
     else if (req.url.startsWith("/api/v3/queue")) {
       currentRequests++;
-      result = { records: [] };
+      if (queueUnavailable) {
+        res.statusCode = 503;
+        result = { error: "unavailable" };
+      } else result = { records: queue, totalRecords: queue.length };
     } else if (req.method === "POST" && req.url === "/api/v1/request") {
       requestWrites++;
       result = { id: 12, status: 1 };
@@ -77,6 +131,10 @@ test("service enforces identity, request ownership and truthful progress, and pe
         SEERR_URL: origin,
         RADARR_URL: origin,
         RADARR_API_KEY: "fixture-key",
+        QBITTORRENT_URL: "",
+        PROWLARR_URL: origin,
+        PROWLARR_INDEXER_URL: "http://prowlarr.invalid",
+        PROWLARR_API_KEY: "fixture-key",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -144,6 +202,158 @@ test("service enforces identity, request ownership and truthful progress, and pe
       }),
     ]);
     assert.equal(requestWrites, 1);
+    for (const id of [11, 12])
+      assert.notEqual(
+        (
+          await fetch(service + `/v1/requests/${id}/search`, {
+            method: "POST",
+            headers,
+          })
+        ).status,
+        200,
+      );
+    wrongMovie = true;
+    assert.equal(
+      (
+        await fetch(service + "/v1/requests/10/search", {
+          method: "POST",
+          headers,
+        })
+      ).status,
+      409,
+    );
+    wrongMovie = false;
+    hasFile = true;
+    assert.equal(
+      (
+        await fetch(service + "/v1/requests/10/search", {
+          method: "POST",
+          headers,
+        })
+      ).status,
+      409,
+    );
+    hasFile = false;
+    queue = [{ movieId: 55 }];
+    assert.equal(
+      (
+        await fetch(service + "/v1/requests/10/search", {
+          method: "POST",
+          headers,
+        })
+      ).status,
+      409,
+    );
+    queue = [];
+    const ack = await Promise.all([
+      fetch(service + "/v1/requests/10/search", { method: "POST", headers }),
+      fetch(service + "/v1/requests/10/search", { method: "POST", headers }),
+    ]);
+    assert.ok(ack.every((r) => r.status === 200));
+    assert.equal(searchWrites, 1);
+    const activeSearch = await (
+      await fetch(service + "/v1/requests/10", { headers })
+    ).json();
+    assert.equal(activeSearch.stage, "search_queued");
+    assert.deepEqual(activeSearch.allowedActions, []);
+    await stop();
+    service = await boot();
+    commands = [
+      {
+        id: 98,
+        name: "MoviesSearch",
+        body: { movieIds: [55] },
+        status: "completed",
+        queued: new Date(now - 30_000).toISOString(),
+        started: new Date(now - 25_000).toISOString(),
+        ended: new Date(now - 10_000).toISOString(),
+      },
+    ];
+    history = [1, 2].map((id) => ({
+      indexerId: id,
+      eventType: "indexerQuery",
+      successful: true,
+      date: new Date(now - 20_000).toISOString(),
+      data: { imdbId: "tt123", queryResults: "0" },
+    }));
+    const observed = await (
+      await fetch(service + "/v1/requests/10", { headers })
+    ).json();
+    // The detail request has a creation time; the list fixture intentionally does not.
+    assert.equal(observed.stage, "not_found");
+    assert.deepEqual(observed.allowedActions, ["search"]);
+    history[1].successful = false;
+    await stop();
+    service = await boot();
+    assert.equal(
+      (await (await fetch(service + "/v1/requests/10", { headers })).json())
+        .stage,
+      "indexer_error",
+    );
+    own.is4k = true;
+    libraryItems = [
+      {
+        Id: "edition",
+        MediaSources: [{ MediaStreams: [{ Type: "Video", Width: 1920 }] }],
+      },
+    ];
+    let edition = await (
+      await fetch(service + "/v1/requests/10", { headers })
+    ).json();
+    assert.equal(edition.stage, "unknown");
+    assert.deepEqual(edition.allowedActions, []);
+    assert.equal(edition.is4k, true);
+    assert.equal(
+      (
+        await fetch(service + "/v1/requests/10/search", {
+          method: "POST",
+          headers,
+        })
+      ).status,
+      409,
+    );
+    libraryItems[0].MediaSources[0].MediaStreams[0].Width = 3840;
+    edition = await (
+      await fetch(service + "/v1/requests/10", { headers })
+    ).json();
+    assert.equal(edition.stage, "ready");
+    assert.equal(edition.jellyfinItemId, "edition");
+    own.is4k = false;
+    libraryItems = [];
+    queue = [
+      {
+        movieId: 55,
+        movie: { tmdbId: 123 },
+        status: "downloading",
+        size: 100,
+        sizeleft: 36,
+        downloadId: "fixture-hash",
+      },
+    ];
+    await stop();
+    service = await boot();
+    let transfer = await (
+      await fetch(service + "/v1/requests/10", { headers })
+    ).json();
+    assert.equal(transfer.percent, 64);
+    assert.equal(transfer.progressStale, false);
+    queueUnavailable = true;
+    await stop();
+    service = await boot();
+    transfer = await (
+      await fetch(service + "/v1/requests/10", { headers })
+    ).json();
+    assert.equal(transfer.stage, "unknown");
+    assert.equal(transfer.percent, 64);
+    assert.equal(transfer.progressStale, true);
+    queueUnavailable = false;
+    queue = [];
+    await stop();
+    service = await boot();
+    transfer = await (
+      await fetch(service + "/v1/requests/10", { headers })
+    ).json();
+    assert.equal(transfer.percent, null);
     const invalid = await fetch(service + "/v1/requests", {
       method: "POST",
       headers,

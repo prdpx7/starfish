@@ -2,6 +2,12 @@
 
 Speed is an implementation requirement, not a marketing claim. Optimize the observed bottleneck. Code must remain readable; add a layer only when it removes repeated work, isolates a real platform boundary or makes an invariant testable.
 
+## Code review rule
+
+Every function must earn its place by implementing behavior, removing repeated work, enforcing an invariant or isolating a platform/service boundary. Keep the data flow visible. Remove unused paths and pass-through abstractions; comments explain a non-obvious reason rather than narrating the code. Prefer a bounded, understandable operation over a framework for hypothetical scale. Document the real limits and measure before adding complexity.
+
+For every fetch, identify its consumer, trigger, freshness, cancellation and upper bound. For every state shown, identify its authority and evidence. For every recovery button, identify the permitted command and the observation that confirms its result. Streaming-service familiarity guides the interaction; it does not substitute for measurements or imply knowledge of Netflix's internal implementation.
+
 ## Fetch and display
 
 - Draw the shell immediately. Render permitted cached screen data before revalidation; show freshness/errors without tearing down the screen.

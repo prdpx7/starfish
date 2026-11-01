@@ -1,5 +1,10 @@
 import http from "node:http";
 import {
+  mappedIndexers,
+  searchEvidence,
+  queueObservation,
+} from "./acquisition.mjs";
+import {
   randomBytes,
   createHash,
   createCipheriv,
@@ -33,6 +38,11 @@ const config = {
   seerr: base(process.env.SEERR_URL || "http://127.0.0.1:5055"),
   radarr: process.env.RADARR_URL ? base(process.env.RADARR_URL) : null,
   radarrKey: process.env.RADARR_API_KEY || "",
+  prowlarr: process.env.PROWLARR_URL ? base(process.env.PROWLARR_URL) : null,
+  prowlarrKey: process.env.PROWLARR_API_KEY || "",
+  prowlarrIndexerUrl: process.env.PROWLARR_INDEXER_URL
+    ? base(process.env.PROWLARR_INDEXER_URL)
+    : null,
   qb: process.env.QBITTORRENT_URL ? base(process.env.QBITTORRENT_URL) : null,
 };
 const directory =
@@ -48,6 +58,9 @@ database.exec(
   "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, value TEXT NOT NULL, created INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS events (user_id INTEGER NOT NULL, request_id INTEGER NOT NULL, stage TEXT NOT NULL, observed_at TEXT NOT NULL); CREATE INDEX IF NOT EXISTS events_request ON events(user_id, request_id);",
 );
 chmodSync(join(directory, "state.sqlite"), 0o600);
+database.exec(
+  "CREATE TABLE IF NOT EXISTS transfers (user_id INTEGER NOT NULL, request_id INTEGER NOT NULL, download_id TEXT NOT NULL, percent INTEGER NOT NULL, observed_at TEXT NOT NULL, PRIMARY KEY(user_id,request_id));",
+);
 const seal = (value) => {
   const iv = randomBytes(12),
     cipher = createCipheriv("aes-256-gcm", secret, iv);
@@ -187,6 +200,143 @@ async function ownedRequest(s, id) {
     throw new ApiError(403, "This request belongs to another profile.");
   return r;
 }
+async function radarr(path, options = {}) {
+  if (!config.radarr || !config.radarrKey)
+    throw new ApiError(503, "The movie library manager is not connected.");
+  return (
+    await upstream(config.radarr + "/api/v3" + path, {
+      ...options,
+      headers: { "X-Api-Key": config.radarrKey },
+    })
+  ).data;
+}
+async function managedMovie(r, fresh = false) {
+  const id = r.media?.externalServiceId;
+  if (!Number.isSafeInteger(id) || id < 1) return null;
+  const movie = fresh
+    ? await radarr(`/movie/${id}`)
+    : await memo(`radarr:movie:${id}`, 10_000, () => radarr(`/movie/${id}`));
+  if (movie.tmdbId !== r.media.tmdbId)
+    throw new ApiError(
+      409,
+      "The library-manager identity does not match this request.",
+    );
+  return movie;
+}
+async function movieQueue(movieId, fresh = false) {
+  const path = `/queue?page=1&pageSize=200&includeMovie=true&movieIds=${movieId}`;
+  if (fresh) return radarr(path);
+  const page = await memo("radarr:queue", 3_000, () =>
+    radarr("/queue?page=1&pageSize=200&includeMovie=true"),
+  );
+  if (
+    page.totalRecords > page.records?.length &&
+    !page.records.some((q) => q.movieId === movieId)
+  )
+    return memo(`radarr:queue:${movieId}`, 3_000, () => radarr(path));
+  return page;
+}
+async function observedMovieSearch(r, movie) {
+  const commands = await memo("radarr:commands", 5_000, () =>
+    radarr("/command"),
+  );
+  const basic = {
+    commands,
+    movie,
+    requestCreatedAt: r.createdAt,
+    history: [],
+    sources: { ids: [], unmapped: 0 },
+  };
+  const initial = searchEvidence(basic);
+  if (!initial.needsHistory) return initial;
+  if (!config.prowlarr || !config.prowlarrKey)
+    return {
+      stage: "unknown",
+      complete: false,
+      evidence: [
+        "Search command observed, but source-query telemetry is not connected.",
+      ],
+    };
+  const settings = await memo("radarr:indexers", 30_000, () =>
+    radarr("/indexer"),
+  );
+  const sources = mappedIndexers(
+    settings,
+    config.prowlarrIndexerUrl || config.prowlarr,
+  );
+  const windowStart = Date.parse(initial.windowStart) - 2000;
+  const history = [];
+  let historyComplete = false;
+  for (let page = 1; page <= 3; page++) {
+    const data = await memo(
+      `prowlarr:history:${page}`,
+      5_000,
+      async () =>
+        (
+          await upstream(
+            config.prowlarr +
+              `/api/v1/history?page=${page}&pageSize=200&eventType=2&sortKey=date&sortDirection=descending`,
+            { headers: { "X-Api-Key": config.prowlarrKey } },
+          )
+        ).data,
+    );
+    history.push(...(data.records || []));
+    const oldest = Date.parse(history.at(-1)?.date);
+    if (
+      history.length >= data.totalRecords ||
+      (Number.isFinite(oldest) && oldest < windowStart)
+    ) {
+      historyComplete = true;
+      break;
+    }
+    if (!data.records?.length) break;
+  }
+  return searchEvidence({ ...basic, sources, history, historyComplete });
+}
+async function searchRequest(s, r) {
+  if (r.status !== 2 || r.type !== "movie" || r.is4k === true)
+    throw new ApiError(
+      409,
+      "Only approved standard-quality movie requests can be searched with this library manager.",
+    );
+  const movie = await managedMovie(r, true);
+  if (!movie)
+    throw new ApiError(
+      409,
+      "The request has not been linked to the movie library manager yet.",
+    );
+  if (movie.hasFile)
+    throw new ApiError(
+      409,
+      "The movie is already imported. Wait for library scanning instead of downloading it again.",
+    );
+  const queue = await movieQueue(movie.id, true);
+  if (
+    queue.records?.some(
+      (q) => q.movieId === movie.id || q.movie?.tmdbId === movie.tmdbId,
+    )
+  )
+    throw new ApiError(
+      409,
+      "A download or import is already in progress. Open its journey instead.",
+    );
+  return memo(`search-action:${s.userId}:${r.id}`, 30_000, async () => {
+    const active = (await radarr("/command")).find(
+      (c) =>
+        c.name === "MoviesSearch" &&
+        c.body?.movieIds?.includes(movie.id) &&
+        ["queued", "started"].includes(c.status),
+    );
+    const command =
+      active ||
+      (await radarr("/command", {
+        method: "POST",
+        body: { name: "MoviesSearch", movieIds: [movie.id] },
+      }));
+    cache.delete("radarr:commands");
+    return { commandId: command.id, status: command.status };
+  });
+}
 async function observe(s, r) {
   const media = r.media || {},
     tmdb = media.tmdbId,
@@ -203,9 +353,15 @@ async function observe(s, r) {
           ? "failed"
           : "requested";
   let percent = null;
+  let queueConfirmed = false;
+  let downloadId = "",
+    progressUnavailable = false,
+    progressStale = false,
+    progressUpdatedAt = null;
   let jellyfinItemId = null;
   let evidence = [];
   let fresh = true;
+  let allowedActions = r.status === 4 ? ["retry"] : [];
   if (stage === "approval")
     evidence.push(
       "Seerr is waiting for approval. No download has been confirmed.",
@@ -226,9 +382,18 @@ async function observe(s, r) {
           headers: { "X-Emby-Token": s.jellyfinToken },
         })
       ).data;
-      if (result.Items?.some((x) => x.MediaSources?.length) && type !== "tv") {
+      const playable = result.Items?.find((x) =>
+        x.MediaSources?.some(
+          (source) =>
+            !r.is4k ||
+            source.MediaStreams?.some(
+              (stream) => stream.Type === "Video" && stream.Width >= 3840,
+            ),
+        ),
+      );
+      if (playable && type !== "tv") {
         stage = "ready";
-        jellyfinItemId = result.Items.find(x => x.MediaSources?.length).Id;
+        jellyfinItemId = playable.Id;
         evidence.push(
           "Jellyfin exposes an authorized library item. Playback negotiation is still performed on Play.",
         );
@@ -240,56 +405,25 @@ async function observe(s, r) {
     if (
       stage !== "ready" &&
       type !== "tv" &&
+      r.is4k !== true &&
       config.radarr &&
       config.radarrKey
     ) {
       try {
-        const queue = await memo(
-          "radarr:queue",
-          3_000,
-          async () =>
-            (
-              await upstream(
-                config.radarr +
-                  "/api/v3/queue?page=1&pageSize=200&includeMovie=true",
-                { headers: { "X-Api-Key": config.radarrKey } },
-              )
-            ).data,
-        );
-        const entry = queue.records?.find(
-          (q) =>
-            q.movie?.tmdbId === tmdb || q.movieId === media.externalServiceId,
+        const movie = await managedMovie(r);
+        const queue = movie ? await movieQueue(movie.id) : { records: [] };
+        queueConfirmed = movie != null;
+        const entry = queue.records?.find((q) =>
+          q.movie?.tmdbId != null
+            ? q.movie.tmdbId === tmdb
+            : movie && q.movieId === movie.id,
         );
         if (entry) {
-          const status = String(
-            entry.trackedDownloadState || entry.status || "",
-          ).toLowerCase();
-          percent =
-            entry.size > 0
-              ? Math.max(
-                  0,
-                  Math.min(100, 100 * (1 - entry.sizeleft / entry.size)),
-                )
-              : null;
-          stage = ["importblocked", "importfailed"].includes(status)
-            ? "import_failed"
-            : entry.errorMessage || entry.trackedDownloadStatus === "error"
-              ? "failed"
-              : status.includes("import")
-                ? "importing"
-                : status.includes("completed")
-                  ? "scanning"
-                  : "downloading";
-          evidence.push(
-            ...(entry.statusMessages || [])
-              .flatMap((m) => m.messages || [])
-              .map((x) =>
-                String(x).replace(
-                  /(?:https?:\/\/|\/)[^\s]+/g,
-                  "[path redacted]",
-                ),
-              ),
-          );
+          downloadId = entry.downloadId || "";
+          const observation = queueObservation(entry);
+          stage = observation.stage;
+          percent = observation.percent;
+          evidence.push(...observation.evidence);
           if (entry.downloadId && config.qb) {
             try {
               const torrents = (
@@ -309,21 +443,50 @@ async function observe(s, r) {
                   stage = "importing";
               }
             } catch {
+              if (percent == null) progressUnavailable = true;
               evidence.push(
                 "Downloader details are unavailable; library-manager status is retained.",
               );
             }
           }
+        } else if (movie) {
+          if (movie.hasFile) {
+            stage = "scanning";
+            evidence.push(
+              "The library manager confirms an imported file. Waiting for Jellyfin availability.",
+            );
+          } else {
+            allowedActions = ["search"];
+            try {
+              const search = await observedMovieSearch(r, movie);
+              stage = search.stage;
+              if (["search_queued", "searching"].includes(stage))
+                allowedActions = [];
+              evidence.push(...search.evidence);
+            } catch {
+              stage = "unknown";
+              evidence.push(
+                "Search-source telemetry could not be refreshed. An empty queue does not establish a completed search.",
+              );
+            }
+          }
         } else
           evidence.push(
-            "No active download was found. A completed search with zero releases has not been confirmed.",
+            "The request has not been linked to this library manager yet.",
           );
       } catch {
         fresh = false;
+        progressUnavailable = !queueConfirmed;
         evidence.push(
           "Library-manager observations are temporarily unavailable.",
         );
       }
+    }
+    if (r.is4k && stage !== "ready") {
+      stage = "unknown";
+      evidence.push(
+        "A matching playable 4K source has not been confirmed. The standard movie manager will not be used to change a 4K request.",
+      );
     }
     if (type === "tv" && stage !== "ready")
       evidence.push(
@@ -331,6 +494,33 @@ async function observe(s, r) {
       );
   }
   if (!fresh && stage !== "ready") stage = "unknown";
+  const transfer = database
+    .prepare(
+      "SELECT download_id AS downloadId,percent,observed_at AS observedAt FROM transfers WHERE user_id=? AND request_id=?",
+    )
+    .get(s.userId, r.id);
+  if (Number.isFinite(percent)) {
+    progressUpdatedAt = new Date().toISOString();
+    const whole = Math.floor(Math.max(0, Math.min(100, percent)));
+    database
+      .prepare("INSERT OR REPLACE INTO transfers VALUES (?,?,?,?,?)")
+      .run(s.userId, r.id, downloadId, whole, progressUpdatedAt);
+  } else if (
+    progressUnavailable &&
+    transfer &&
+    (!downloadId || transfer.downloadId === downloadId)
+  ) {
+    percent = transfer.percent;
+    progressStale = true;
+    progressUpdatedAt = transfer.observedAt;
+    evidence.push(
+      "Transfer status could not be refreshed. The displayed percentage is the last confirmed value.",
+    );
+  } else if (transfer)
+    database
+      .prepare("DELETE FROM transfers WHERE user_id=? AND request_id=?")
+      .run(s.userId, r.id);
+
   const previous = database
     .prepare(
       "SELECT stage FROM events WHERE user_id=? AND request_id=? ORDER BY rowid DESC LIMIT 1",
@@ -348,6 +538,8 @@ async function observe(s, r) {
     .reverse();
   return {
     history,
+    allowedActions,
+    is4k: r.is4k === true,
     jellyfinItemId,
     id: r.id,
     mediaId: tmdb,
@@ -356,6 +548,8 @@ async function observe(s, r) {
     overview: title.overview || "",
     stage,
     percent,
+    progressStale,
+    progressUpdatedAt,
     evidence,
     updatedAt: new Date().toISOString(),
     requestedAt: r.createdAt,
@@ -374,10 +568,15 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const ip = req.socket.remoteAddress;
-    const rate = rates.get(ip) || { start: Date.now(), count: 0, loginCount: 0 };
+    const rate = rates.get(ip) || {
+      start: Date.now(),
+      count: 0,
+      loginCount: 0,
+    };
     if (Date.now() - rate.start > 60_000) {
       rate.start = Date.now();
-      rate.count = 0; rate.loginCount = 0;
+      rate.count = 0;
+      rate.loginCount = 0;
     }
     if (++rate.count > 180)
       throw new ApiError(429, "Too many requests. Try again shortly.");
@@ -450,6 +649,15 @@ const server = http.createServer(async (req, res) => {
         const [, , , type, id] = url.pathname.split("/");
         const data = await seerr(s, `/${type}/${id}`);
         result = catalog({ ...data, mediaType: type });
+      } else if (
+        req.method === "POST" &&
+        /^\/v1\/requests\/\d+\/search$/.test(url.pathname)
+      ) {
+        const request = await ownedRequest(
+          s,
+          Number(url.pathname.split("/")[3]),
+        );
+        result = await searchRequest(s, request);
       } else if (
         req.method === "POST" &&
         /^\/v1\/requests\/\d+\/retry$/.test(url.pathname)

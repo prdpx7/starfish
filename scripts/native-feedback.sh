@@ -5,7 +5,7 @@ if [ -n "${AAPT2_PATH:-}" ]; then
     set -- "-Pandroid.aapt2FromMavenOverride=$AAPT2_PATH"
 fi
 ./gradlew :shared:jvmTest :apps:tv:assembleDebug :apps:tv:lintDebug "$@"
-node --test services/finesse/tests/server.test.mjs
+node --test services/finesse/tests/*.test.mjs
 if [ "${NATIVE_SCREENSHOTS:-0}" = 1 ]; then
     ./gradlew :apps:tv:testDebugUnitTest "$@"
 fi

@@ -205,6 +205,9 @@ Current state names are from `src/model.js`. “Planned” rows must be implemen
 |---|---|---|---|
 | `requested` | Request acknowledged by Seerr | Request received / View journey | Do not claim search started |
 | `approval` | Approval policy says pending | Waiting for approval / View journey; owner approval where allowed | Never auto-approve as a retry |
+| `search_queued` — native | Correlated queued Radarr command | Search queued / View journey | Acknowledgment does not prove execution |
+| `selecting` — native | Completed correlated search with successful known hit counts from all mapped sources | Releases found / View journey | Hits do not establish acceptance or rejection |
+| `search_error` — native | Correlated command failed | Search needs attention / Scoped search again when permitted | Preserve the request; do not restart transfers blindly |
 | `searching` | Search command/query in progress | Finding a release / View journey | Empty current results are not completed no-results |
 | `not_found` | Completed search, relevant indexers healthy, zero releases | No torrent found yet / Search again | Do not infer from empty queue, timeout or partial source failure |
 | `rejected` | Releases returned, all candidates rejected with reasons | No suitable release / Review reasons, permitted search retry | Do not blame Prowlarr for Radarr quality decisions or lower policy silently |

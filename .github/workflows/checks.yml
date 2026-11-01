@@ -34,7 +34,7 @@ jobs:
       - name: Service and prototype tests
         run: |
           npm test
-          node --test services/finesse/tests/server.test.mjs
+          node --test services/finesse/tests/*.test.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

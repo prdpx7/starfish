@@ -443,6 +443,36 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
         mutable.update { it.copy(request = request) }
     }
 
+    fun searchRequest(request: RequestStatus) {
+        val session = mutable.value.session ?: return
+        if (mutable.value.busy || "search" !in request.allowedActions) return
+        mutable.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                service.searchRequest(session, request)
+                mutable.update {
+                    it.copy(
+                        request =
+                            it.request
+                                ?.takeIf { selected -> selected.id == request.id }
+                                ?.copy(
+                                    stage = "search_queued",
+                                    evidence =
+                                        listOf(
+                                            "The library manager acknowledged the search. Waiting for a fresh observation."
+                                        ),
+                                ) ?: it.request
+                    )
+                }
+                loadRequests(force = true)
+            } catch (e: Exception) {
+                fail(e)
+            } finally {
+                mutable.update { it.copy(busy = false) }
+            }
+        }
+    }
+
     fun retryRequest(request: RequestStatus) {
         if (mutable.value.busy) return
         val s = mutable.value.session ?: return

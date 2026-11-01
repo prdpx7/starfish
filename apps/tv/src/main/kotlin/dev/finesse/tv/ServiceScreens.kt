@@ -25,6 +25,24 @@ import dev.finesse.core.*
 import kotlinx.coroutines.delay
 
 private val Secondary = Color(0xFFB8B8B8)
+private val AttentionStages =
+    setOf(
+        "failed",
+        "import_failed",
+        "stalled",
+        "unknown",
+        "not_found",
+        "rejected",
+        "indexer_error",
+        "search_error",
+    )
+
+private fun statusColor(stage: String) =
+    when {
+        stage == "ready" -> Color(0xFF91C7AA)
+        stage in AttentionStages -> Color(0xFFE6B67C)
+        else -> Color(0xFFF5F5F1)
+    }
 
 @Composable
 fun DiscoverScreen(state: LibraryState, model: LibraryModel) {
@@ -222,25 +240,10 @@ fun RequestsScreen(state: LibraryState, model: LibraryModel) {
                     Text(request.title, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Text(
                         requestLabel(request.stage),
-                        color =
-                            if (
-                                request.stage in
-                                    listOf("failed", "import_failed", "stalled", "unknown")
-                            )
-                                Color(0xFFE6B67C)
-                            else Secondary,
+                        color = statusColor(request.stage),
                         fontSize = 19.sp,
                     )
-                    request.percent?.let {
-                        Text("${it.toInt()}% downloaded", color = Secondary, fontSize = 16.sp)
-                        Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0xFF3D3D3D))) {
-                            Box(
-                                Modifier.fillMaxWidth((it / 100).coerceIn(0.0, 1.0).toFloat())
-                                    .height(4.dp)
-                                    .background(Color(0xFFE33342))
-                            )
-                        }
-                    }
+                    TransferProgress(request)
                     Text("View journey →", fontSize = 16.sp)
                 }
             }
@@ -257,6 +260,28 @@ fun RequestsScreen(state: LibraryState, model: LibraryModel) {
 }
 
 @Composable
+private fun TransferProgress(request: RequestStatus) {
+    val percent = request.percent?.takeIf { it.isFinite() }?.coerceIn(0.0, 100.0) ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            if (request.progressStale) "Last confirmed: ${percent.toInt()}% downloaded"
+            else "${percent.toInt()}% downloaded",
+            color = Secondary,
+            fontSize = 16.sp,
+        )
+        Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0xFF3D3D3D))) {
+            Box(
+                Modifier.fillMaxWidth((percent / 100).toFloat())
+                    .height(4.dp)
+                    .background(Color(0xFFE33342))
+            )
+        }
+        if (request.progressStale && request.progressUpdatedAt != null)
+            Text("Observed ${request.progressUpdatedAt}", color = Secondary, fontSize = 15.sp)
+    }
+}
+
+@Composable
 fun RequestJourney(state: LibraryState, model: LibraryModel) {
     val request = state.request!!
     RequestUpdates(model)
@@ -266,7 +291,10 @@ fun RequestJourney(state: LibraryState, model: LibraryModel) {
             "approval",
             "requested",
             "denied" -> 0
+            "search_queued",
             "searching",
+            "selecting",
+            "search_error",
             "not_found",
             "rejected",
             "indexer_error" -> 2
@@ -295,36 +323,52 @@ fun RequestJourney(state: LibraryState, model: LibraryModel) {
     ) {
         item { Button(onClick = { model.selectRequest(null) }) { Text("← Back to requests") } }
         item { Text(request.title, fontSize = 36.sp, fontWeight = FontWeight.Bold) }
-        item { Text(requestLabel(request.stage), fontSize = 25.sp, color = Color(0xFFE6B67C)) }
-        request.evidence.firstOrNull()?.let { cause ->
-            item { Text(cause, color = Secondary, fontSize = 19.sp, lineHeight = 28.sp) }
+        item {
+            Text(requestLabel(request.stage), fontSize = 25.sp, color = statusColor(request.stage))
         }
+        item {
+            Text(
+                requestSummary(request.stage),
+                color = Secondary,
+                fontSize = 19.sp,
+                lineHeight = 28.sp,
+            )
+        }
+        if (request.stage in AttentionStages && !request.progressStale)
+            request.evidence.firstOrNull()?.let { cause ->
+                item { Text(cause, color = Secondary, fontSize = 19.sp, lineHeight = 28.sp) }
+            }
         if (state.error != null)
             item { Text(state.error!!, color = Color(0xFFF2A3A3), fontSize = 18.sp) }
-        if (request.stage == "ready" && request.jellyfinItemId != null)
-            item {
-                Button(onClick = { model.playRequest(request) }, enabled = !state.busy) {
-                    Text(if (state.busy) "Preparing playback…" else "▶ Play now")
-                }
-            }
-        if (request.stage == "failed")
-            item {
-                Button(onClick = { model.retryRequest(request) }, enabled = !state.busy) {
-                    Text(if (state.busy) "Retrying…" else "Retry request")
-                }
-            }
         item {
-            Button(
-                onClick = { model.loadRequests(force = true) },
-                enabled = !state.requestsLoading,
-            ) {
-                Text(if (state.requestsLoading) "Checking…" else "Check again")
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (request.stage == "ready" && request.jellyfinItemId != null)
+                    Button(onClick = { model.playRequest(request) }, enabled = !state.busy) {
+                        Text(if (state.busy) "Preparing playback…" else "▶ Play now")
+                    }
+                if ("search" in request.allowedActions)
+                    Button(onClick = { model.searchRequest(request) }, enabled = !state.busy) {
+                        Text(if (state.busy) "Starting search…" else "Search again")
+                    }
+                if ("retry" in request.allowedActions)
+                    Button(onClick = { model.retryRequest(request) }, enabled = !state.busy) {
+                        Text(if (state.busy) "Retrying…" else "Retry request")
+                    }
+                Button(
+                    onClick = { model.loadRequests(force = true) },
+                    enabled = !state.requestsLoading,
+                ) {
+                    Text(if (state.requestsLoading) "Checking…" else "Check again")
+                }
             }
         }
+        if (request.is4k) item { Text("4K request", color = Secondary, fontSize = 18.sp) }
+        if (request.percent != null) item { TransferProgress(request) }
         items(steps.size) { index ->
             val label =
-                if (current == index) "Current"
-                else if (request.stage == "ready") "Library confirmed" else "Checkpoint"
+                if (index == 0) "Request saved"
+                else if (request.stage == "ready" && index == 5) "Library confirmed"
+                else if (current == index) "Current" else "Not observed"
             Text(
                 "${index + 1}   ${steps[index]}\n     $label",
                 color = if (current == index) Color.White else Secondary,
