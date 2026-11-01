@@ -8,6 +8,11 @@ const shots = [
   "request-import-failed-tv",
   "request-not-found-tv",
   "request-stale-tv",
+  "series-tv",
+  "series-error-tv",
+  "next-episode-tv",
+  "next-unavailable-tv",
+  "next-failed-tv",
 ];
 const apk = await readFile("artifacts/downloads/finesse-tv-debug.apk");
 const hash = createHash("sha256").update(apk).digest("hex");
@@ -37,7 +42,7 @@ await writeFile(
 );
 await writeFile(
   `${folder}/review.html`,
-  `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finesse native TV review</title><style>body{background:#141414;color:#f5f5f1;font:16px system-ui;margin:40px}p{color:#bbb;max-width:950px;line-height:1.7}img{max-width:100%;width:960px;border:1px solid #444;border-radius:8px}a{color:#eee}code{overflow-wrap:anywhere}article{margin:35px 0}</style><h1>Finesse · native TV render review</h1><p>These are actual Compose layouts rendered through Robolectric/API 34 using fixtures. They verify layout, not physical TV decoder compatibility or frame pacing. Native render/semantics tests passed, including confirmed-empty-search recovery. The captures were visually inspected after correcting text contrast and moving the failure cause above the timeline.</p><p>Generated ${report.generatedAt}. Capture times are listed below. Physical TV installation, D-pad and playback/performance testing remain outstanding.</p><p><a href="/downloads/finesse-tv-debug.apk">Download Android TV debug APK</a></p><p>APK SHA-256: <code>${hash}</code></p>${captures.map((x) => `<article><h2>${x.name}</h2><p>Captured ${x.at} · fixture data</p><img src="/artifacts/native/${x.name}.png" alt="${x.name} native TV render"></article>`).join("")}</html>`,
+  `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finesse native TV review</title><style>body{background:#141414;color:#f5f5f1;font:16px system-ui;margin:40px}p{color:#bbb;max-width:950px;line-height:1.7}img{max-width:100%;width:960px;border:1px solid #444;border-radius:8px}a{color:#eee}code{overflow-wrap:anywhere}article{margin:35px 0}</style><h1>Finesse · native TV render review</h1><p>These are actual Compose layouts rendered through Robolectric/API 34 using fixtures. They verify layout, not physical TV decoder compatibility or frame pacing. Native render/semantics tests passed, including request recovery, season browsing, episode-page failure and next-episode controls. The captures were visually inspected after correcting text contrast and moving the failure cause above the timeline.</p><p>Generated ${report.generatedAt}. Capture times are listed below. Physical TV installation, D-pad and playback/performance testing remain outstanding.</p><p><a href="/downloads/finesse-tv-debug.apk">Download Android TV debug APK</a></p><p>APK SHA-256: <code>${hash}</code></p>${captures.map((x) => `<article><h2>${x.name}</h2><p>Captured ${x.at} · fixture data</p><img src="/artifacts/native/${x.name}.png" alt="${x.name} native TV render"></article>`).join("")}</html>`,
 );
 console.log(
   "Native report written; physical-device verification is still required.",

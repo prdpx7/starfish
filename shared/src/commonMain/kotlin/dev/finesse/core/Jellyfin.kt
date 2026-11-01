@@ -161,15 +161,45 @@ class Jellyfin(private val client: HttpClient) {
             }
             .body()
 
-    suspend fun episodes(s: Session, seriesId: String): ItemPage =
+    suspend fun seasons(s: Session, seriesId: String): SeasonPage =
+        client
+            .get("${s.server}/Shows/$seriesId/Seasons") {
+                authenticate(s)
+                parameter("UserId", s.userId)
+                parameter("IsMissing", false)
+                parameter("EnableImages", false)
+                parameter("EnableUserData", false)
+            }
+            .body()
+
+    suspend fun episodes(s: Session, seriesId: String, seasonId: String, start: Int = 0): ItemPage =
         client
             .get("${s.server}/Shows/$seriesId/Episodes") {
                 authenticate(s)
                 parameter("UserId", s.userId)
                 parameter("Fields", "Overview")
-                parameter("Limit", 100)
+                parameter("SeasonId", seasonId)
+                parameter("StartIndex", start)
+                parameter("IsMissing", false)
+                parameter("Limit", 40)
             }
             .body()
+
+    suspend fun following(s: Session, current: MediaItem): EpisodeContinuation? {
+        val seriesId = current.seriesId ?: return null
+        val page: ItemPage =
+            client
+                .get("${s.server}/Shows/$seriesId/Episodes") {
+                    authenticate(s)
+                    parameter("UserId", s.userId)
+                    parameter("StartItemId", current.id)
+                    parameter("IsMissing", false)
+                    parameter("Limit", 2)
+                    parameter("Fields", "Overview")
+                }
+                .body()
+        return followingEpisode(current, page.items)
+    }
 
     suspend fun playback(
         s: Session,
@@ -187,7 +217,7 @@ class Jellyfin(private val client: HttpClient) {
                         buildJsonObject {
                             put("UserId", s.userId)
                             put("DeviceProfile", profile)
-                            put("StartTimeTicks", item.userData.positionTicks)
+                            put("StartTimeTicks", item.resumeTicks)
                             put("IsPlayback", true)
                             put("AutoOpenLiveStream", true)
                             put("EnableDirectPlay", !compatible)

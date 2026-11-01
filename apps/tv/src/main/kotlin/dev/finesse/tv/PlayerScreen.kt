@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -15,25 +17,34 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaSession
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
-import dev.finesse.core.Playback
 import java.io.IOException
 import kotlinx.coroutines.delay
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 @Composable
-fun PlayerScreen(playback: Playback, model: LibraryModel) {
+fun PlayerScreen(state: LibraryState, model: LibraryModel) {
+    val playback = state.playback ?: return
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     var error by remember(playback) { mutableStateOf<String?>(null) }
+    var playing by remember(playback) { mutableStateOf(false) }
+    var playerView by remember(playback) { mutableStateOf<PlayerView?>(null) }
+    var autoplayCancelled by remember(playback) { mutableStateOf(false) }
+    var autoplayAttempted by remember(playback) { mutableStateOf(false) }
+    var countdown by remember(playback) { mutableStateOf<Int?>(null) }
     val player =
         remember(playback) {
             ExoPlayer.Builder(context)
@@ -61,16 +72,72 @@ fun PlayerScreen(playback: Playback, model: LibraryModel) {
                             .setDefaultRequestProperties(playback.headers)
                     )
                 )
+                .setAudioAttributes(AudioAttributes.DEFAULT, true)
+                .setHandleAudioBecomingNoisy(true)
                 .build()
                 .apply {
-                    setMediaItem(MediaItem.fromUri(playback.url))
-                    seekTo(playback.item.userData.positionTicks / 10_000)
+                    setMediaItem(
+                        MediaItem.Builder()
+                            .setUri(playback.url)
+                            .setMediaId(playback.item.id)
+                            .setMediaMetadata(
+                                MediaMetadata.Builder()
+                                    .setTitle(playback.item.name)
+                                    .setDisplayTitle(playback.item.title)
+                                    .build()
+                            )
+                            .build()
+                    )
+                    seekTo(playback.item.resumeTicks / 10_000)
                     prepare()
                     playWhenReady = true
                 }
         }
+    val retryFocus = remember(playback) { FocusRequester() }
     val close = { model.closePlayer(player.currentPosition.coerceAtLeast(0)) }
-    BackHandler(onBack = close)
+    BackHandler {
+        if (error == null && !state.playbackEnded && playerView?.isControllerFullyVisible == true)
+            playerView?.hideController()
+        else close()
+    }
+    LaunchedEffect(
+        playback,
+        state.playbackEnded,
+        state.autoplay,
+        state.nextEpisode?.continuation,
+        autoplayCancelled,
+        autoplayAttempted,
+        lifecycle,
+    ) {
+        if (
+            !state.playbackEnded ||
+                !state.autoplay ||
+                state.nextEpisode?.continuation?.canAutoplay != true ||
+                autoplayCancelled ||
+                autoplayAttempted
+        )
+            return@LaunchedEffect
+        lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                for (second in 5 downTo 1) {
+                    countdown = second
+                    delay(1_000)
+                }
+                autoplayAttempted = true
+                countdown = null
+                model.playNextEpisode()
+            } finally {
+                countdown = null
+            }
+        }
+    }
+    LaunchedEffect(error, state.playbackEnded) {
+        if (error != null || state.playbackEnded) playerView?.hideController()
+        if (error != null) {
+            withFrameNanos {}
+            runCatching { retryFocus.requestFocus() }
+        }
+    }
     LaunchedEffect(player) {
         while (true) {
             delay(10_000)
@@ -85,10 +152,13 @@ fun PlayerScreen(playback: Playback, model: LibraryModel) {
     }
     DisposableEffect(player, lifecycle) {
         var started = false
+        var stopped = false
+        val mediaSession = MediaSession.Builder(context, player).build()
         val listener =
             object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    if (isPlaying && !started) {
+                    playing = isPlaying
+                    if (isPlaying && !started && !stopped) {
                         started = true
                         model.report(
                             playback,
@@ -96,37 +166,49 @@ fun PlayerScreen(playback: Playback, model: LibraryModel) {
                             false,
                             "Playing",
                         )
-                    } else if (started)
+                    }
+                }
+
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                    if (started && !stopped)
                         model.report(
                             playback,
                             player.currentPosition.coerceAtLeast(0),
-                            !isPlaying,
+                            !playWhenReady,
                             "Playing/Progress",
+                            urgent = true,
                         )
                 }
 
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED && !stopped) {
+                        stopped = true
+                        model.finishPlayback(playback, player.currentPosition.coerceAtLeast(0))
+                    }
+                }
+
                 override fun onPlayerError(exception: PlaybackException) {
+                    if (started && !stopped)
+                        model.report(
+                            playback,
+                            player.currentPosition.coerceAtLeast(0),
+                            true,
+                            "Playing/Progress",
+                            urgent = true,
+                        )
                     error =
                         "Playback stopped (${exception.errorCodeName}). Try again or choose a compatible stream. Your position is preserved."
                 }
             }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                player.pause()
-                if (started)
-                    model.report(
-                        playback,
-                        player.currentPosition.coerceAtLeast(0),
-                        true,
-                        "Playing/Progress",
-                    )
-            }
+            if (event == Lifecycle.Event.ON_STOP) player.pause()
         }
         player.addListener(listener)
         lifecycle.lifecycle.addObserver(observer)
         onDispose {
             lifecycle.lifecycle.removeObserver(observer)
             player.removeListener(listener)
+            mediaSession.release()
             player.release()
         }
     }
@@ -140,15 +222,49 @@ fun PlayerScreen(playback: Playback, model: LibraryModel) {
                             ViewGroup.LayoutParams.MATCH_PARENT,
                         )
                     this.player = player
-                    keepScreenOn = true
+                    keepScreenOn = playing
                     useController = true
                     setShowSubtitleButton(true)
+                    playerView = this
                     requestFocus()
                 }
             },
             modifier = Modifier.fillMaxSize(),
-            update = { it.player = player },
+            update = {
+                it.player = player
+                it.keepScreenOn = playing
+            },
         )
+        if (state.playbackEnded)
+            PlaybackEndPanel(
+                title = playback.item.title,
+                isEpisode = playback.item.type == "Episode",
+                next = state.nextEpisode,
+                countdown = countdown,
+                busy = state.busy,
+                error = state.error,
+                onPlay = {
+                    autoplayAttempted = true
+                    countdown = null
+                    model.playNextEpisode()
+                },
+                onCancel = {
+                    autoplayCancelled = true
+                    countdown = null
+                },
+                onRetry = model::refreshNextEpisode,
+                onBack = close,
+                onSeries =
+                    playback.item.seriesId?.let {
+                        {
+                            model.browseSeries(
+                                playback.item,
+                                player.currentPosition.coerceAtLeast(0),
+                            )
+                        }
+                    },
+                modifier = Modifier.fillMaxSize().background(Color(0xF5141414)),
+            )
         if (error != null)
             Column(
                 Modifier.fillMaxWidth().background(Color(0xEF141414)).padding(40.dp),
@@ -161,7 +277,8 @@ fun PlayerScreen(playback: Playback, model: LibraryModel) {
                             error = null
                             player.prepare()
                             player.play()
-                        }
+                        },
+                        modifier = Modifier.focusRequester(retryFocus),
                     ) {
                         Text("Retry")
                     }

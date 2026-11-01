@@ -34,11 +34,19 @@ data class MediaItem(
     @SerialName("SeriesId") val seriesId: String? = null,
     @SerialName("IndexNumber") val episode: Int? = null,
     @SerialName("ParentIndexNumber") val season: Int? = null,
+    @SerialName("IndexNumberEnd") val episodeEnd: Int? = null,
+    @SerialName("LocationType") val location: String? = null,
     @SerialName("ImageTags") val imageTags: Map<String, String> = emptyMap(),
     @SerialName("BackdropImageTags") val backdropTags: List<String> = emptyList(),
+    @SerialName("ParentBackdropItemId") val parentBackdropId: String? = null,
+    @SerialName("ParentBackdropImageTags") val parentBackdropTags: List<String> = emptyList(),
+    @SerialName("SeriesPrimaryImageTag") val seriesImageTag: String? = null,
 ) {
     val title: String
         get() = seriesName ?: name
+
+    val resumeTicks: Long
+        get() = userData.positionTicks.coerceAtLeast(0)
 
     val progress: Float
         get() =
@@ -47,6 +55,41 @@ data class MediaItem(
                 ?.let { (userData.positionTicks.toDouble() / it).coerceIn(0.0, 1.0).toFloat() }
                 ?: 0f
 }
+
+@Serializable
+data class Season(
+    @SerialName("Id") val id: String,
+    @SerialName("Name") val name: String,
+    @SerialName("IndexNumber") val number: Int? = null,
+)
+
+@Serializable data class SeasonPage(@SerialName("Items") val items: List<Season> = emptyList())
+
+data class EpisodeContinuation(val item: MediaItem, val canAutoplay: Boolean)
+
+fun followingEpisode(current: MediaItem, items: List<MediaItem>): EpisodeContinuation? {
+    if (current.type != "Episode" || current.seriesId == null) return null
+    if (items.firstOrNull()?.id != current.id) return null
+    val next = items.getOrNull(1) ?: return null
+    if (next.id == current.id || next.type != "Episode" || next.seriesId != current.seriesId)
+        return null
+    if (next.location in setOf("Virtual", "Offline")) return null
+    val season = current.season ?: return null
+    val last = current.episodeEnd ?: current.episode ?: return null
+    val consecutive = next.season == season && next.episode == last + 1
+    val newSeason = season > 0 && next.season == season + 1 && next.episode == 1
+    return if (consecutive || newSeason) EpisodeContinuation(next, canAutoplay = consecutive)
+    else null
+}
+
+fun MediaItem.episodeLabel(): String =
+    listOfNotNull(
+            season?.let { "S$it" },
+            episode?.let { start ->
+                if (episodeEnd != null && episodeEnd > start) "E$start–$episodeEnd" else "E$start"
+            },
+        )
+        .joinToString(" · ")
 
 @Serializable
 data class ItemPage(

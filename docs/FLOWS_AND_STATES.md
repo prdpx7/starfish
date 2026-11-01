@@ -147,7 +147,7 @@ A retry does not lower quality, bypass approval, delete files, remove a torrent 
 6. Starting the next episode creates its own session and progress; retain the previous episode's state.
 7. Honor completion and next-up behavior consistent with Jellyfin. Do not invent a fixed “watched at 90%” rule without agreeing and documenting it.
 
-Current mock uses a series-level progress entry and simulated episodes; migration to per-episode identities is required before real playback.
+The browser mock uses a series-level progress entry and simulated episodes. The native TV app uses actual Jellyfin episode IDs, season-scoped paging and per-episode progress. Its first next-episode implementation prompts at the actual end, supports cancellable opt-in autoplay for a consecutive episode, and asks for confirmation across seasons. Near-credits prompting, real-device lifecycle verification and direct missing-episode acquisition linkage remain outstanding. See [TV implementation details](TV_FIRST.md#series-playback-implementation).
 
 ### F09 — Audio and subtitle selection
 

@@ -7,8 +7,11 @@ Updated 2026-11-01. This document reports the implementation; the canonical spec
 - Kotlin Multiplatform `shared` module with Android and JVM targets, typed Jellyfin/session/catalog/request models, bounded API requests and conservative acquisition normalization.
 - Android TV launcher app in `apps/tv`, Compose for TV navigation/cards, Jellyfin connection form, Home, local-library search, My List using Jellyfin favorites, movie/series details and episode selection.
 - Media3 direct/compatible stream negotiation, native playback controls, seek/audio/subtitle access, session reporting and resume updates. Playback is actual media plumbing, not the browser mock's simulation; real-device compatibility/performance remains unverified.
+- Series detail with season selection, 40-item episode pages, loading/error retention, explicit page retry, lazy continuation near the list end, and saved list/focus context across playback. No fixed first-100-episodes truncation.
+- End-of-playback next-episode prompt, per-profile local autoplay preference (default off), cancellable five-second countdown for consecutive episodes, and explicit confirmation across season boundaries. Missing/ambiguous/offline/virtual successors do not auto-play. A failed successor lookup offers retry and Browse series.
+- MediaSession transport integration, audio focus, screen wake only during playback, Back-to-dismiss controls, ordered session reports and per-episode local progress/completion updates. Hardware interaction remains to be verified.
 - Encrypted session storage backed by Android Keystore. HTTP clients and artwork transport reuse connections, reject redirects, and restrict media authorization to the configured origin.
-- Cached home metadata, bounded/paged library reads, cancellation/debounce, lazy artwork, and scoped request refresh while the Requests UI is resumed. No per-card detail fetch or focus-triggered row reload.
+- Cached home metadata, bounded/paged library reads, cancellation/debounce, lazy artwork, and scoped request refresh while the Requests UI is resumed. No per-card detail fetch or focus-triggered row reload. Artwork uses image tags for cache invalidation, known-missing images cause no image request, and the compact series header requests a smaller image.
 - Node 24 Pi service with Seerr viewer authentication, catalog discovery/search, explicit season requests, owned-request status, Radarr/qBittorrent observation where configured, stage history, encrypted SQLite sessions and logout. Standard movie searches correlate Radarr commands with bounded Prowlarr query history; owned approved requests can trigger a scoped search again. Missing telemetry stays unknown. Last-confirmed transfer progress survives outages and service restarts with an explicit stale label.
 - Default Gitleaks staged hook plus history scan in CI, Android/KMP build checks, service tests and native render-test source.
 
@@ -35,8 +38,8 @@ On this ARM64 Pi, Google's Linux resource compiler is run through a local x86 bu
 ## Verified in this workspace
 
 - Debug APK assembly and signing verification passed.
-- Eight KMP tests passed.
-- Five native Compose render/semantics tests passed (Robolectric API 34, 960×540). Coverage includes connection, Home, import failure, confirmed empty search and stale transfer progress. Captures are visually reviewed as part of the feedback loop.
+- Fourteen KMP tests passed, including bounded season episode queries, two-item successor reads, identity/order gaps, combined episodes and replay resume positions.
+- Ten native Compose render/semantics/input tests passed (Robolectric API 34, 960×540). Coverage includes connection, Home, request recovery, stale transfer progress, season selection, retained episode-page failure, and next-episode/outage/negotiation-failure controls. D-pad activation exercises Play, Cancel, Retry and Browse series; focus and captures are reviewed in the feedback loop.
 - Android lint passed with no errors; dependency/update and platform-style warnings remain for release work.
 - Service ownership, conservative state derivation, duplicate prevention, encrypted persistence and logout fixture test passed.
 - The running service liveness endpoint responds; anonymous request access returns 401. No authenticated real-content acquisition/playback test or physical TV benchmark has been claimed.
@@ -44,10 +47,10 @@ On this ARM64 Pi, Google's Linux resource compiler is run through a local x86 bu
 ## Outstanding work before a real release
 
 - Validate installation, D-pad/focus/back behavior, playback, HDR/audio formats, codec selection, jank, input latency and networking on the actual TV.
-- Native capture/semantics tests now pass for connection, Home and import failure; their corrected images were inspected. Expand coverage to the rest of the native flows and test actual D-pad/focus/back behavior.
+- Expand native coverage to the remaining screens and exercise actual TV D-pad/back, track dialogs and decoding. Fixture render/input tests do not validate a complete real-device playback session or autoplay timing across device lifecycle transitions.
 - Verify per-source Prowlarr telemetry against an authorized real search. Fixture coverage includes incomplete/failed/stale/overlapping queries and duplicate source definitions. Title-only queries and unmapped sources deliberately cannot establish no-results. Standard Radarr is not used to mutate 4K requests; 4K readiness requires matching UHD source metadata.
 - Complete Sonarr episode correlation, Bazarr subtitle acquisition, authenticated qBittorrent integration and permitted cause-specific recovery. Retry is scoped to failed Seerr requests; Search again validates ownership, approval, provider identity and absence of an existing file/transfer before issuing one movie search.
-- Add TV pairing, autoplay/next-episode policy, broader preferences, complete season/episode pagination, cross-catalog bookmarks, notifications and offline/reconnect polish.
+- Add TV pairing, broader/synchronized preferences, Jellyfin Next Up-backed series resume recommendations, cross-catalog bookmarks, notifications and offline/reconnect polish. Current autoplay starts at the actual end; credits-marker-based early continuation and seamless missing-episode request linkage remain outstanding.
 - My List currently represents Jellyfin library favorites; missing catalog bookmarks are not yet implemented.
 - Native requests contain observed logical checkpoints; earlier checkpoints are not marked green merely by inference. Fixture/simulation controls remain confined to the browser prototype/tests.
 - Ship a production signing/update/distribution path and profile/release benchmarks before claiming production readiness or “most optimal” performance.

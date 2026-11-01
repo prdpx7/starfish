@@ -16,7 +16,7 @@ For every fetch, identify its consumer, trigger, freshness, cancellation and upp
 - Fetch on meaningful screen/session/foreground events, with freshness thresholds. Focus movement alone must not refetch rows. No periodic whole-library reload.
 - Prioritize visible artwork, then at most a small adjacent window. Request Jellyfin images at actual display dimensions. Bound memory/disk caches and invalidate on user/server change. Never decode full-size posters on the UI thread.
 - Keep progress updates isolated to their visible component; do not rebuild/recompose the catalog for every playback tick. Use stable item keys and immutable screen values.
-- Initial policy targets (tune with measurements): library page 40 items; up to 3 independent home requests; home metadata freshness 60 seconds; search debounce 300 ms; no background request polling while the UI is stopped. Active request monitoring will use events plus bounded reconciliation, with backoff on failures.
+- Initial policy targets (tune with measurements): library/episode page 40 items; successor lookup two summaries; up to 3 independent home requests; home metadata freshness 60 seconds; search debounce 300 ms; no background request polling while the UI is stopped. Active request monitoring will use events plus bounded reconciliation, with backoff on failures.
 
 ## Playback and rendering
 

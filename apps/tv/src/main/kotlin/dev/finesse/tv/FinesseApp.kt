@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +48,7 @@ fun FinesseApp(model: LibraryModel = viewModel()) {
 @Composable
 internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
     var page by rememberSaveable { mutableStateOf("Home") }
+    val detailStates = rememberSaveableStateHolder()
     val columnState = rememberLazyListState()
     val resumeState = rememberLazyListState()
     val libraryState = rememberLazyListState()
@@ -64,7 +66,7 @@ internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
         }
     }
     if (state.playback != null) {
-        PlayerScreen(state.playback!!, model)
+        PlayerScreen(state, model)
         return
     }
     Box(Modifier.fillMaxSize().background(Color(0xFF141414))) {
@@ -83,7 +85,10 @@ internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
             state.request != null -> RequestJourney(state, model)
             state.selected != null -> {
                 BackHandler { model.select(null) }
-                DetailScreen(state, model)
+                detailStates.SaveableStateProvider("detail:${state.selected!!.id}") {
+                    if (state.selected!!.type == "Series") SeriesScreen(state, model)
+                    else DetailScreen(state, model)
+                }
             }
             else -> {
                 BackHandler(enabled = page != "Home") { page = "Home" }
@@ -246,6 +251,16 @@ internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
                                 Text(state.session!!.server, color = Muted, fontSize = 18.sp)
                                 Text(
                                     "Android TV · native playback · hardware acceleration selected by the device",
+                                    color = Muted,
+                                    fontSize = 16.sp,
+                                )
+                                Button(onClick = { model.setAutoplay(!state.autoplay) }) {
+                                    Text(
+                                        "Autoplay next episode: ${if (state.autoplay) "On" else "Off"}"
+                                    )
+                                }
+                                Text(
+                                    "Autoplay waits until the episode ends. New seasons require confirmation.",
                                     color = Muted,
                                     fontSize = 16.sp,
                                 )
@@ -445,33 +460,63 @@ private fun MediaCard(
 }
 
 @Composable
-private fun Artwork(
+internal fun Artwork(
     item: MediaItem,
     session: Session,
     backdrop: Boolean = false,
+    imageWidth: Int = if (backdrop) 1280 else 480,
     modifier: Modifier,
 ) {
     val context = LocalContext.current
-    val id = if (item.type == "Episode") item.seriesId ?: item.id else item.id
-    val type = if (backdrop && item.backdropTags.isNotEmpty()) "Backdrop/0" else "Primary"
+    val ownBackdrop = backdrop && item.backdropTags.isNotEmpty()
+    val parentBackdrop =
+        backdrop &&
+            !ownBackdrop &&
+            item.parentBackdropId != null &&
+            item.parentBackdropTags.isNotEmpty()
+    val seriesPoster =
+        !ownBackdrop &&
+            !parentBackdrop &&
+            item.type == "Episode" &&
+            item.seriesId != null &&
+            item.seriesImageTag != null
+    val id =
+        when {
+            parentBackdrop -> item.parentBackdropId
+            seriesPoster -> item.seriesId
+            else -> item.id
+        }
+    val type = if (ownBackdrop || parentBackdrop) "Backdrop/0" else "Primary"
+    val tag =
+        when {
+            ownBackdrop -> item.backdropTags.first()
+            parentBackdrop -> item.parentBackdropTags.first()
+            seriesPoster -> item.seriesImageTag
+            else -> item.imageTags["Primary"]
+        }
     val request =
-        remember(id, session.server, session.userId, type, backdrop) {
-            ImageRequest.Builder(context)
-                .data(
-                    "${session.server}/Items/$id/Images/$type?maxWidth=${if (backdrop) 1280 else 480}&quality=85"
-                )
-                .addHeader("X-Emby-Token", session.token)
-                .memoryCacheKey("${session.server}:${session.userId}:$id:$type:$backdrop")
-                .build()
+        remember(id, type, tag, session.server, session.userId, session.token, imageWidth) {
+            tag?.let {
+                val cacheKey = "${session.server}:${session.userId}:$id:$type:$tag:$imageWidth"
+                ImageRequest.Builder(context)
+                    .data(
+                        "${session.server}/Items/$id/Images/$type?maxWidth=$imageWidth&quality=85&tag=$tag"
+                    )
+                    .addHeader("X-Emby-Token", session.token)
+                    .memoryCacheKey(cacheKey)
+                    .diskCacheKey(cacheKey)
+                    .build()
+            }
         }
     Box(modifier.background(Color(0xFF292B30)), contentAlignment = Alignment.Center) {
         Text(item.title.take(1), color = Color(0xFF666872), fontSize = 50.sp)
-        AsyncImage(
-            request,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (request != null)
+            AsyncImage(
+                request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
     }
 }
 
@@ -479,7 +524,7 @@ private fun Artwork(
 private fun DetailScreen(state: LibraryState, model: LibraryModel) {
     val item = state.selected!!
     val playFocus = remember { FocusRequester() }
-    LaunchedEffect(item.id, state.detailLoading) { runCatching { playFocus.requestFocus() } }
+    LaunchedEffect(item.id) { runCatching { playFocus.requestFocus() } }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 48.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
@@ -507,12 +552,7 @@ private fun DetailScreen(state: LibraryState, model: LibraryModel) {
                     color = Muted,
                     fontSize = 18.sp,
                 )
-                if (state.error != null)
-                    ErrorBanner(
-                        state.error!!,
-                        onRetry = { model.play(item) },
-                        onDismiss = model::clearError,
-                    )
+                if (state.error != null) ErrorBanner(state.error!!, onDismiss = model::clearError)
                 if (item.type != "Series")
                     Button(
                         onClick = { model.play(item) },
@@ -521,8 +561,13 @@ private fun DetailScreen(state: LibraryState, model: LibraryModel) {
                     ) {
                         Text(
                             if (state.busy) "Preparing playback…"
-                            else if (item.progress > 0f) "▶ Resume" else "▶ Play"
+                            else if (item.resumeTicks > 0) "▶ Resume"
+                            else if (item.userData.played) "▶ Play again" else "▶ Play"
                         )
+                    }
+                if (item.type == "Episode" && item.seriesId != null)
+                    Button(onClick = { model.browseSeries(item) }, enabled = !state.busy) {
+                        Text("Browse series")
                     }
                 Button(onClick = { model.toggleFavorite(item) }, enabled = !state.busy) {
                     Text(if (item.userData.favorite) "✓ In My List" else "+ My List")
@@ -536,34 +581,11 @@ private fun DetailScreen(state: LibraryState, model: LibraryModel) {
                 )
             }
         }
-        if (state.detailLoading) item { Text("Loading episodes…", color = Muted) }
-        items(state.episodes, key = { it.id }) { episode ->
-            Button(
-                onClick = { model.play(episode) },
-                enabled = !state.busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "S${episode.season ?: 1} · E${episode.episode ?: 1}    ${episode.name}",
-                        fontSize = 20.sp,
-                    )
-                    if (episode.overview.isNotBlank())
-                        Text(
-                            episode.overview,
-                            color = Muted,
-                            fontSize = 16.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                }
-            }
-        }
     }
 }
 
 @Composable
-private fun ErrorBanner(message: String, onRetry: () -> Unit, onDismiss: () -> Unit) {
+private fun ErrorBanner(message: String, onRetry: (() -> Unit)? = null, onDismiss: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .background(Color(0xFF352A27), RoundedCornerShape(6.dp))
@@ -572,7 +594,7 @@ private fun ErrorBanner(message: String, onRetry: () -> Unit, onDismiss: () -> U
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(message, color = Color(0xFFF2C8B9), fontSize = 16.sp, modifier = Modifier.weight(1f))
-        Button(onClick = onRetry) { Text("Retry") }
+        if (onRetry != null) Button(onClick = onRetry) { Text("Retry") }
         Button(onClick = onDismiss) { Text("Dismiss") }
     }
 }

@@ -10,8 +10,6 @@ import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 
@@ -21,6 +19,24 @@ private data class LibraryCache(
     val resume: List<MediaItem>,
     val savedAt: Long,
     val favorites: List<MediaItem> = emptyList(),
+)
+
+data class SeriesDetails(
+    val id: String,
+    val seasons: List<Season> = emptyList(),
+    val seasonId: String? = null,
+    val episodes: List<MediaItem> = emptyList(),
+    val total: Int = 0,
+    val nextIndex: Int = 0,
+    val loading: Boolean = true,
+    val error: String? = null,
+)
+
+data class NextEpisodeState(
+    val currentId: String,
+    val continuation: EpisodeContinuation? = null,
+    val loading: Boolean = true,
+    val error: String? = null,
 )
 
 data class LibraryState(
@@ -33,9 +49,11 @@ data class LibraryState(
     val error: String? = null,
     val cached: Boolean = false,
     val selected: MediaItem? = null,
-    val episodes: List<MediaItem> = emptyList(),
-    val detailLoading: Boolean = false,
+    val series: SeriesDetails? = null,
     val playback: Playback? = null,
+    val playbackEnded: Boolean = false,
+    val nextEpisode: NextEpisodeState? = null,
+    val autoplay: Boolean = false,
     val busy: Boolean = false,
     val query: String = "",
     val search: List<MediaItem> = emptyList(),
@@ -65,13 +83,31 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
     private var catalogAt = 0L
     private var catalogQuery: String? = null
     private var deviceId = ""
-    private val reports = Mutex()
+    private var playJob: Job? = null
+    private var nextEpisodeJob: Job? = null
+    private var reportJob: Job? = null
     private var progressReport: Job? = null
 
-    private fun cacheFile(s: Session) =
-        app.cacheDir.resolve(
-            "library-${MessageDigest.getInstance("SHA-256").digest((s.server + ":" + s.userId).toByteArray()).joinToString("") { "%02x".format(it) }}.json"
-        )
+    private fun profileKey(s: Session): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest((s.server + ":" + s.userId).toByteArray())
+            .joinToString("") { "%02x".format(it) }
+
+    private fun cacheFile(s: Session) = app.cacheDir.resolve("library-${profileKey(s)}.json")
+
+    private fun readAutoplay(s: Session) =
+        app.getSharedPreferences("viewing", 0).getBoolean("${profileKey(s)}:autoplay", false)
+
+    fun setAutoplay(enabled: Boolean) {
+        val session = mutable.value.session ?: return
+        mutable.update { it.copy(autoplay = enabled) }
+        viewModelScope.launch(Dispatchers.IO) {
+            app.getSharedPreferences("viewing", 0)
+                .edit()
+                .putBoolean("${profileKey(session)}:autoplay", enabled)
+                .apply()
+        }
+    }
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -83,7 +119,13 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                         }
                 }
             val session = store.read()
-            mutable.update { it.copy(booting = false, session = session) }
+            mutable.update {
+                it.copy(
+                    booting = false,
+                    session = session,
+                    autoplay = session?.let(::readAutoplay) ?: false,
+                )
+            }
             if (session != null) {
                 val cache =
                     withContext(Dispatchers.IO) {
@@ -117,12 +159,18 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                 if (serviceUrl.isNotBlank())
                     session = service.login(session, serviceUrl, user, password)
                 withContext(Dispatchers.IO) { store.save(session) }
-                mutable.update { LibraryState(booting = false, session = session) }
+                mutable.update {
+                    LibraryState(
+                        booting = false,
+                        session = session,
+                        autoplay = readAutoplay(session),
+                    )
+                }
                 refresh(force = true)
             } catch (e: Exception) {
                 fail(e)
             } finally {
-                mutable.update { it.copy(busy = false) }
+                if (isActive) mutable.update { it.copy(busy = false) }
             }
         }
     }
@@ -222,26 +270,152 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
         mutable.update {
             it.copy(
                 selected = item,
-                episodes = emptyList(),
+                series = item?.takeIf { it.type == "Series" }?.let { SeriesDetails(it.id) },
                 error = null,
-                detailLoading = item?.type == "Series",
             )
         }
         if (item?.type != "Series") return
-        val s = mutable.value.session ?: return
+        val session = mutable.value.session ?: return
+        detailJob = viewModelScope.launch(Dispatchers.IO) { loadSeries(session, item) }
+    }
+
+    private suspend fun loadSeries(session: Session, item: MediaItem) {
+        try {
+            val seasons =
+                api.seasons(session, item.id)
+                    .items
+                    .sortedWith(compareBy<Season> { it.number ?: Int.MAX_VALUE }.thenBy { it.name })
+            val first = seasons.firstOrNull { (it.number ?: 0) > 0 } ?: seasons.firstOrNull()
+            mutable.update { state ->
+                if (state.series?.id == item.id)
+                    state.copy(
+                        series = SeriesDetails(item.id, seasons, first?.id, loading = first != null)
+                    )
+                else state
+            }
+            if (first != null) loadEpisodePage(session, item.id, first.id, 0)
+        } catch (e: Exception) {
+            seriesFailure(item.id, e)
+        }
+    }
+
+    fun browseSeries(item: MediaItem, positionMs: Long? = null) {
+        val session = mutable.value.session ?: return
+        val seriesId = item.seriesId ?: return
+        if (mutable.value.busy) return
+        if (positionMs != null) closePlayer(positionMs)
+        detailJob?.cancel()
+        mutable.update { it.copy(busy = true, error = null) }
         detailJob =
             viewModelScope.launch(Dispatchers.IO) {
                 try {
-                    val page = api.episodes(s, item.id)
-                    mutable.update { it.copy(episodes = page.items) }
+                    val series = api.item(session, seriesId)
+                    check(series.type == "Series") {
+                        "This episode's series is not available to your profile."
+                    }
+                    mutable.update { it.copy(selected = series, series = SeriesDetails(series.id)) }
+                    loadSeries(session, series)
                 } catch (e: Exception) {
                     fail(e)
                 } finally {
-                    mutable.update {
-                        if (it.selected?.id == item.id) it.copy(detailLoading = false) else it
-                    }
+                    mutable.update { it.copy(busy = false) }
                 }
             }
+    }
+
+    fun selectSeason(id: String, force: Boolean = false) {
+        val session = mutable.value.session ?: return
+        val series = mutable.value.series ?: return
+        if (
+            series.seasons.none { it.id == id } ||
+                (series.seasonId == id && series.error == null && !force)
+        )
+            return
+        detailJob?.cancel()
+        mutable.update {
+            it.copy(
+                series =
+                    series.copy(
+                        seasonId = id,
+                        episodes = emptyList(),
+                        total = 0,
+                        nextIndex = 0,
+                        loading = true,
+                        error = null,
+                    )
+            )
+        }
+        detailJob =
+            viewModelScope.launch(Dispatchers.IO) { loadEpisodePage(session, series.id, id, 0) }
+    }
+
+    fun loadMoreEpisodes() {
+        val session = mutable.value.session ?: return
+        val series = mutable.value.series ?: return
+        val seasonId = series.seasonId ?: return
+        if (series.loading || (series.error == null && series.nextIndex >= series.total)) return
+        mutable.update { it.copy(series = series.copy(loading = true, error = null)) }
+        detailJob =
+            viewModelScope.launch(Dispatchers.IO) {
+                loadEpisodePage(session, series.id, seasonId, series.nextIndex)
+            }
+    }
+
+    fun retrySeries() {
+        val series = mutable.value.series ?: return
+        if (series.seasonId == null) select(mutable.value.selected)
+        else if (series.error != null && series.nextIndex > 0) loadMoreEpisodes()
+        else selectSeason(series.seasonId, force = true)
+    }
+
+    private suspend fun loadEpisodePage(
+        session: Session,
+        seriesId: String,
+        seasonId: String,
+        start: Int,
+    ) {
+        try {
+            val page = api.episodes(session, seriesId, seasonId, start)
+            if (start > 0 && page.items.isNotEmpty()) {
+                val loaded =
+                    mutable.value.series
+                        ?.takeIf { it.id == seriesId && it.seasonId == seasonId }
+                        ?.episodes
+                        ?.mapTo(HashSet(), MediaItem::id)
+                        .orEmpty()
+                check(page.items.any { it.id !in loaded }) {
+                    "Jellyfin repeated an episode page. Refresh this season to continue."
+                }
+            }
+            if (page.items.isEmpty() && page.total > start)
+                error("Jellyfin returned an empty episode page. Try again.")
+            mutable.update { state ->
+                val series = state.series
+                if (series?.id != seriesId || series.seasonId != seasonId) state
+                else
+                    state.copy(
+                        series =
+                            series.copy(
+                                episodes = (series.episodes + page.items).distinctBy(MediaItem::id),
+                                total = page.total,
+                                nextIndex = start + page.items.size,
+                                loading = false,
+                                error = null,
+                            )
+                    )
+            }
+        } catch (e: Exception) {
+            seriesFailure(seriesId, e, seasonId)
+        }
+    }
+
+    private fun seriesFailure(id: String, e: Exception, seasonId: String? = null) {
+        val explanation = failureMessage(e)
+        mutable.update { state ->
+            if (state.series?.id == id && (seasonId == null || state.series.seasonId == seasonId))
+                state.copy(series = state.series.copy(loading = false, error = explanation))
+            else state
+        }
     }
 
     fun search(query: String) {
@@ -266,48 +440,149 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun play(item: MediaItem, compatible: Boolean = false) {
-        if (mutable.value.busy) return
-        val s = mutable.value.session ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            mutable.update { it.copy(busy = true, error = null) }
-            try {
-                val p = api.playback(s, item, app.profile, compatible)
-                mutable.update { it.copy(playback = p) }
-            } catch (e: Exception) {
-                fail(e)
-            } finally {
-                mutable.update { it.copy(busy = false) }
+        if (mutable.value.busy || item.location in setOf("Virtual", "Offline")) return
+        val session = mutable.value.session ?: return
+        mutable.update { it.copy(busy = true, error = null) }
+        playJob =
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val playback = api.playback(session, item, app.profile, compatible)
+                    mutable.update {
+                        it.copy(playback = playback, playbackEnded = false, nextEpisode = null)
+                    }
+                    refreshNextEpisode()
+                } catch (e: Exception) {
+                    fail(e)
+                } finally {
+                    mutable.update { it.copy(busy = false) }
+                }
             }
-        }
     }
 
-    fun report(p: Playback, position: Long, paused: Boolean, event: String) {
+    fun refreshNextEpisode() {
+        val playback = mutable.value.playback ?: return
+        val session = mutable.value.session ?: return
+        if (
+            playback.item.type != "Episode" ||
+                playback.item.seriesId == null ||
+                nextEpisodeJob?.isActive == true
+        )
+            return
+        mutable.update { it.copy(nextEpisode = NextEpisodeState(playback.item.id)) }
+        nextEpisodeJob =
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val continuation = api.following(session, playback.item)
+                    mutable.update {
+                        if (it.playback == playback)
+                            it.copy(
+                                nextEpisode =
+                                    NextEpisodeState(
+                                        playback.item.id,
+                                        continuation,
+                                        loading = false,
+                                    )
+                            )
+                        else it
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    mutable.update {
+                        if (it.playback == playback)
+                            it.copy(
+                                nextEpisode =
+                                    NextEpisodeState(
+                                        playback.item.id,
+                                        loading = false,
+                                        error =
+                                            "Couldn’t check the next episode. Your playback progress is kept.",
+                                    )
+                            )
+                        else it
+                    }
+                }
+            }
+    }
+
+    fun playNextEpisode() {
+        if (!mutable.value.playbackEnded) return
+        val next = mutable.value.nextEpisode?.continuation?.item ?: return
+        play(next)
+    }
+
+    fun report(
+        p: Playback,
+        position: Long,
+        paused: Boolean,
+        event: String,
+        urgent: Boolean = false,
+    ) {
         val s = mutable.value.session ?: return
-        if (event == "Playing/Progress" && progressReport?.isActive == true) return
+        if (event == "Playing/Progress" && progressReport?.isActive == true && !urgent) return
+        val previous = reportJob
         val task =
             viewModelScope.launch(Dispatchers.IO) {
                 try {
-                    reports.withLock { api.report(s, p, position, paused, event) }
+                    previous?.join()
+                    api.report(s, p, position, paused, event)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     /* Reporting failure must not interrupt media playback. */
                 }
             }
+        reportJob = task
         if (event == "Playing/Progress") progressReport = task
     }
 
-    fun closePlayer(positionMs: Long) {
-        val p = mutable.value.playback ?: return
-        report(p, positionMs, true, "Playing/Stopped")
+    fun finishPlayback(playback: Playback, positionMs: Long) {
+        if (mutable.value.playback != playback || mutable.value.playbackEnded) return
+        report(playback, positionMs, true, "Playing/Stopped")
+        recordPosition(playback, positionMs, completed = true)
+        mutable.update { it.copy(playbackEnded = true) }
+        loadedAt = 0
+    }
+
+    private fun recordPosition(playback: Playback, positionMs: Long, completed: Boolean) {
+        val item = playback.item
         val changed =
-            p.item.copy(userData = p.item.userData.copy(positionTicks = positionMs * 10_000))
-        mutable.update { s ->
-            s.copy(
-                playback = null,
-                selected = s.selected?.let { if (it.id == changed.id) changed else it },
-                resume = (listOf(changed) + s.resume.filterNot { it.id == changed.id }).take(16),
+            item.copy(
+                userData =
+                    item.userData.copy(
+                        positionTicks = if (completed) 0 else positionMs.coerceAtLeast(0) * 10_000,
+                        played = completed || item.userData.played,
+                    )
             )
+        mutable.update { state ->
+            state.copy(
+                selected = state.selected?.let { if (it.id == changed.id) changed else it },
+                items = state.items.map { if (it.id == changed.id) changed else it },
+                favorites = state.favorites.map { if (it.id == changed.id) changed else it },
+                series =
+                    state.series?.let {
+                        it.copy(
+                            episodes =
+                                it.episodes.map { episode ->
+                                    if (episode.id == changed.id) changed else episode
+                                }
+                        )
+                    },
+                resume =
+                    if (completed) state.resume.filterNot { it.id == changed.id }
+                    else (listOf(changed) + state.resume.filterNot { it.id == changed.id }).take(16),
+            )
+        }
+    }
+
+    fun closePlayer(positionMs: Long) {
+        val playback = mutable.value.playback ?: return
+        playJob?.cancel()
+        nextEpisodeJob?.cancel()
+        if (!mutable.value.playbackEnded) report(playback, positionMs, true, "Playing/Stopped")
+        recordPosition(playback, positionMs, mutable.value.playbackEnded)
+        mutable.update {
+            it.copy(playback = null, playbackEnded = false, nextEpisode = null, busy = false)
         }
         loadedAt = 0
     }
@@ -319,6 +594,8 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
         catalogAt = 0
         catalogQuery = null
         loadJob?.cancel()
+        playJob?.cancel()
+        nextEpisodeJob?.cancel()
         detailJob?.cancel()
         searchJob?.cancel()
         catalogJob?.cancel()
@@ -403,7 +680,7 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 fail(e)
             } finally {
-                mutable.update { it.copy(busy = false) }
+                if (isActive) mutable.update { it.copy(busy = false) }
             }
         }
     }
@@ -468,7 +745,7 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 fail(e)
             } finally {
-                mutable.update { it.copy(busy = false) }
+                if (isActive) mutable.update { it.copy(busy = false) }
             }
         }
     }
@@ -484,7 +761,7 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 fail(e)
             } finally {
-                mutable.update { it.copy(busy = false) }
+                if (isActive) mutable.update { it.copy(busy = false) }
             }
         }
     }
@@ -525,7 +802,7 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 fail(e)
             } finally {
-                mutable.update { it.copy(busy = false) }
+                if (isActive) mutable.update { it.copy(busy = false) }
             }
         }
     }
@@ -535,24 +812,28 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
         val id = request.jellyfinItemId ?: return
         if (mutable.value.busy) return
         mutable.update { it.copy(busy = true, error = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val item = api.item(session, id)
-                val playback = api.playback(session, item, app.profile)
-                mutable.update { it.copy(playback = playback) }
-            } catch (e: Exception) {
-                fail(e)
-            } finally {
-                mutable.update { it.copy(busy = false) }
+        playJob =
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val item = api.item(session, id)
+                    val playback = api.playback(session, item, app.profile)
+                    mutable.update {
+                        it.copy(playback = playback, playbackEnded = false, nextEpisode = null)
+                    }
+                    refreshNextEpisode()
+                } catch (e: Exception) {
+                    fail(e)
+                } finally {
+                    mutable.update { it.copy(busy = false) }
+                }
             }
-        }
     }
 
     fun clearError() {
         mutable.update { it.copy(error = null) }
     }
 
-    private fun fail(e: Exception) {
+    private fun failureMessage(e: Exception): String {
         if (e is CancellationException) throw e
         val message =
             when {
@@ -563,6 +844,11 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                     e.message ?: "The server could not complete this action."
                 else -> "Couldn’t reach your library. Check the Pi connection, then try again."
             }
+        return message
+    }
+
+    private fun fail(e: Exception) {
+        val message = failureMessage(e)
         mutable.update { it.copy(error = message) }
     }
 }

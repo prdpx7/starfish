@@ -7,9 +7,11 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.viewModelScope
@@ -25,6 +27,7 @@ import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = FinesseApplication::class, qualifiers = "w960dp-h540dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -53,6 +56,14 @@ class TvScreensTest {
         compose.waitForIdle()
     }
 
+    private fun press(text: String) {
+        val node = compose.onNodeWithText(text)
+        node.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        compose.mainClock.advanceTimeBy(100)
+        node.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.mainClock.advanceTimeBy(500)
+    }
+
     private fun capture(name: String) {
         val folder =
             File(requireNotNull(System.getProperty("finesse.screenshots"))).apply { mkdirs() }
@@ -65,6 +76,215 @@ class TvScreensTest {
             }
             bitmap.recycle()
         }
+    }
+
+    @Test
+    fun seriesShowsSelectedSeasonAndKeepsEpisodeIdentity() {
+        val series =
+            MediaItem(
+                "series",
+                "The Last Orbit",
+                type = "Series",
+                overview = "A crew follows a distant signal beyond the edge of the familiar.",
+            )
+        val episodes =
+            listOf(
+                MediaItem(
+                    "s2e1",
+                    "The Crossing",
+                    type = "Episode",
+                    seriesId = "series",
+                    season = 2,
+                    episode = 1,
+                    runtimeTicks = 24_000_000_000,
+                    userData = UserData(positionTicks = 6_000_000_000),
+                ),
+                MediaItem(
+                    "s2e2",
+                    "The Signal",
+                    type = "Episode",
+                    seriesId = "series",
+                    season = 2,
+                    episode = 2,
+                ),
+            )
+        val state =
+            LibraryState(
+                booting = false,
+                selected = series,
+                session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device"),
+                series =
+                    SeriesDetails(
+                        "series",
+                        listOf(Season("s1", "Season 1", 1), Season("s2", "Season 2", 2)),
+                        "s2",
+                        episodes,
+                        total = 65,
+                        nextIndex = 2,
+                        loading = false,
+                    ),
+            )
+        render { SeriesScreen(state, model) }
+        compose.onNodeWithText("Season 2").assertIsSelected()
+        compose.onNodeWithText("Season 1").assertIsNotSelected()
+        compose.onNodeWithText("S2 · E1    The Crossing").assertIsDisplayed()
+        compose.onNodeWithText("Resume · 40 min").assertIsDisplayed()
+        compose.onNodeWithText("2 of 65 available episodes").assertIsDisplayed()
+        compose.onNodeWithText("S2 · E1    The Crossing").performSemanticsAction(
+            SemanticsActions.RequestFocus
+        ) {
+            it()
+        }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("S2 · E1    The Crossing").assertIsFocused()
+        capture("series-tv")
+    }
+
+    @Test
+    fun episodePageFailureKeepsLoadedEpisodesAndOffersRetry() {
+        val episode =
+            MediaItem(
+                "s1e1",
+                "The Crossing",
+                type = "Episode",
+                seriesId = "series",
+                season = 1,
+                episode = 1,
+            )
+        val state =
+            LibraryState(
+                booting = false,
+                selected = MediaItem("series", "The Last Orbit", type = "Series"),
+                series =
+                    SeriesDetails(
+                        "series",
+                        listOf(Season("s1", "Season 1", 1)),
+                        "s1",
+                        listOf(episode),
+                        total = 65,
+                        nextIndex = 1,
+                        loading = false,
+                        error = "Couldn’t load more episodes. Your current list is kept.",
+                    ),
+            )
+        render { SeriesScreen(state, model) }
+        compose.onNodeWithText("S1 · E1    The Crossing").assertExists()
+        compose.onNodeWithText("Retry episodes").performScrollTo().assertIsDisplayed()
+        capture("series-error-tv")
+    }
+
+    @Test
+    fun nextEpisodeHasExplicitPlayAndCancellableAutoplay() {
+        var cancelled by mutableStateOf(false)
+        var plays = 0
+        val next =
+            MediaItem(
+                "s1e3",
+                "The Signal",
+                type = "Episode",
+                seriesId = "series",
+                season = 1,
+                episode = 3,
+                overview = "An unexpected transmission changes the crew’s course.",
+            )
+        render {
+            PlaybackEndPanel(
+                "The Last Orbit",
+                true,
+                NextEpisodeState("s1e2", EpisodeContinuation(next, true), loading = false),
+                if (cancelled) null else 5,
+                false,
+                null,
+                onPlay = { plays++ },
+                onCancel = { cancelled = true },
+                onRetry = {},
+                onBack = {},
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        compose.onNodeWithText("Playing in 5 seconds").assertIsDisplayed()
+        compose.onNodeWithText("S1 · E3    The Signal").assertIsDisplayed()
+        compose.onNodeWithText("Play next episode").assertIsFocused()
+        capture("next-episode-tv")
+        press("Cancel autoplay")
+        compose.onNodeWithText("Cancel autoplay").assertDoesNotExist()
+        compose.onNodeWithText("Play next episode").assertIsFocused()
+        Assert.assertEquals(0, plays)
+        press("Play next episode")
+        Assert.assertEquals(1, plays)
+    }
+
+    @Test
+    fun nextPreparationFailureKeepsRecoveryVisible() {
+        var retries = 0
+        val next =
+            MediaItem(
+                "s1e3",
+                "The Signal Across the Last Quiet Reach of the Outer System",
+                type = "Episode",
+                seriesId = "series",
+                season = 1,
+                episode = 3,
+                overview = "This synopsis gives way to the playback failure.",
+            )
+        val failure =
+            "A compatible stream was not returned. Check this profile’s playback permissions and the server’s supported formats, or return to the series to choose another episode."
+        render {
+            PlaybackEndPanel(
+                "The Last Orbit",
+                true,
+                NextEpisodeState("s1e2", EpisodeContinuation(next, true), loading = false),
+                null,
+                false,
+                failure,
+                onPlay = { retries++ },
+                onCancel = {},
+                onRetry = {},
+                onBack = {},
+                modifier = Modifier.fillMaxSize(),
+                onSeries = {},
+            )
+        }
+        compose.onNodeWithText(next.overview).assertDoesNotExist()
+        compose.onNodeWithText(failure).assertIsDisplayed()
+        compose.onNodeWithText("Play next episode").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("Back to title").assertIsDisplayed()
+        capture("next-failed-tv")
+        press("Play next episode")
+        Assert.assertEquals(1, retries)
+    }
+
+    @Test
+    fun nextEpisodeOutageDoesNotInventAPlayAction() {
+        var retries = 0
+        var browses = 0
+        render {
+            PlaybackEndPanel(
+                "The Last Orbit",
+                true,
+                NextEpisodeState(
+                    "s1e2",
+                    loading = false,
+                    error = "Couldn’t check the next episode. Your playback progress is kept.",
+                ),
+                null,
+                false,
+                null,
+                onPlay = {},
+                onCancel = {},
+                onRetry = { retries++ },
+                onBack = {},
+                modifier = Modifier.fillMaxSize(),
+                onSeries = { browses++ },
+            )
+        }
+        compose.onNodeWithText("Play next episode").assertDoesNotExist()
+        compose.onNodeWithText("Retry next episode").assertIsEnabled()
+        press("Retry next episode")
+        Assert.assertEquals(1, retries)
+        press("Browse series")
+        Assert.assertEquals(1, browses)
+        capture("next-unavailable-tv")
     }
 
     @Test

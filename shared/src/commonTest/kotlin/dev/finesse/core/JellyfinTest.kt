@@ -32,6 +32,66 @@ class JellyfinTest {
     }
 
     @Test
+    fun episodesPageWithinOneAuthorizedSeason() = runTest {
+        val engine = MockEngine { request ->
+            assertEquals("/Shows/series/Episodes", request.url.encodedPath)
+            assertEquals("user", request.url.parameters["UserId"])
+            assertEquals("season-two", request.url.parameters["SeasonId"])
+            assertEquals("40", request.url.parameters["StartIndex"])
+            assertEquals("40", request.url.parameters["Limit"])
+            assertEquals("false", request.url.parameters["IsMissing"])
+            assertFalse(request.url.parameters["Fields"].orEmpty().contains("MediaSources"))
+            respond(
+                """{"Items":[{"Id":"e41","Name":"Episode 41","Type":"Episode","SeriesId":"series","ParentIndexNumber":2,"IndexNumber":41}],"TotalRecordCount":65}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val client = HttpClient(engine) { finesseDefaults() }
+        try {
+            val page = Jellyfin(client).episodes(session, "series", "season-two", 40)
+            assertEquals(65, page.total)
+            assertEquals(41, page.items.single().episode)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun nextEpisodeReadsOnlyTwoMetadataItemsWithoutNegotiatingAnotherStream() = runTest {
+        var calls = 0
+        val current =
+            MediaItem(
+                "e2",
+                "Episode 2",
+                type = "Episode",
+                seriesId = "series",
+                season = 1,
+                episode = 2,
+            )
+        val engine = MockEngine { request ->
+            calls++
+            assertEquals("/Shows/series/Episodes", request.url.encodedPath)
+            assertEquals(current.id, request.url.parameters["StartItemId"])
+            assertEquals("user", request.url.parameters["UserId"])
+            assertEquals("2", request.url.parameters["Limit"])
+            assertNull(request.url.parameters["SeasonId"])
+            respond(
+                """{"Items":[{"Id":"e2","Name":"Episode 2","Type":"Episode"},{"Id":"e3","Name":"Episode 3","Type":"Episode","SeriesId":"series","ParentIndexNumber":1,"IndexNumber":3}]}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val client = HttpClient(engine) { finesseDefaults() }
+        try {
+            assertEquals("e3", Jellyfin(client).following(session, current)?.item?.id)
+            assertEquals(1, calls)
+            assertNull(Jellyfin(client).following(session, current.copy(seriesId = null)))
+            assertEquals(1, calls)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun untrustedPlaybackOriginDoesNotReceiveToken() = runTest {
         val engine = MockEngine {
             respond(
