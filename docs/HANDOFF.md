@@ -8,7 +8,8 @@ Updated 2026-11-01. Read this checkpoint, then the product/UI/flow/build specifi
 - One Netflix-like viewing app over the existing Pi/NVMe services. Daily discovery, requests, progress, playback, subtitles and recovery should stay inside Finesse.
 - Keep functions purposeful, data flow readable, requests bounded, connections reused and main-thread work small. Remove repeated work rather than adding speculative frameworks. Never claim optimal performance without device measurements.
 - The user authorized building and normal Git work, including committing and pushing current progress. Do not ask for that permission again. They explicitly prefer the existing SSH origin; do not start an OAuth login just to push.
-- Use `git` for Git operations and `gh` for GitHub API/PR operations. Gitleaks must pass; never bypass `.githooks/pre-commit`. `git config core.hooksPath .githooks` is already configured locally.
+- Commit author and committer must be `prdpx7 <10064324+prdpx7@users.noreply.github.com>`, never Codex. The initial session history was corrected to this identity.
+- Use `git` for Git operations and `gh` for GitHub API/PR operations. Gitleaks is a local pre-commit hook only; do not add it as a GitHub Action or CI scan step. Gitleaks must pass; never bypass `.githooks/pre-commit`. `git config core.hooksPath .githooks` is already configured locally.
 - Never commit runtime configuration, credentials, signing keys, downloaded server checkouts, diagnostic logs or build output. `artifacts/`, `upstream/`, `.gradle/`, `local.properties`, environment files and signing material are ignored. Do not print private service keys or process environments.
 - Render actual native layouts, inspect the images and fix routine mistakes yourself. Browser screenshots do not verify an Android TV app. Fixture renders/input tests do not verify hardware decoding, remote latency or frame pacing.
 

@@ -19,7 +19,8 @@ The first four documents are the canonical product specification. The API audit 
 - Ship Android TV first. Use Kotlin Multiplatform for shared domain/data code, Compose for TV for the TV interface, and Android Media3 as the initial playback engine. Phone and iOS clients follow the TV release. Read [TV-first architecture](docs/TV_FIRST.md).
 - Keep functions readable and purposeful. Prefer explicit data flow and measured optimizations. Avoid speculative layers, pass-through wrappers, unused code and comments that repeat the code. Document non-obvious invariants and tradeoffs.
 - Treat latency, frame pacing, allocations, network/disk work and decoder behavior as first-class requirements. Follow [performance policy](docs/PERFORMANCE.md). Never call an app optimal without device measurements.
-- Before each commit, run the installed Gitleaks hook. Configure `git config core.hooksPath .githooks` after cloning. Missing scanner or findings block the commit; do not bypass the hook. Use `gh` for GitHub operations and `git` for Git operations. Do not commit tokens, credentials, signing material, local configuration or diagnostic logs.
+- Use commit author and committer `prdpx7 <10064324+prdpx7@users.noreply.github.com>`. Verify the repository identity before committing; do not set either identity to Codex.
+- Gitleaks belongs in the local pre-commit hook only. Do not add a Gitleaks GitHub Action or CI scan step. Before each commit, run the installed Gitleaks hook. Configure `git config core.hooksPath .githooks` after cloning. Missing scanner or findings block the commit; do not bypass the hook. Use `gh` for GitHub operations and `git` for Git operations. Do not commit tokens, credentials, signing material, local configuration or diagnostic logs.
 
 ## Product rules
 

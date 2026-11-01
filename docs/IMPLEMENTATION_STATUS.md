@@ -13,7 +13,7 @@ Updated 2026-11-01. This document reports the implementation; the canonical spec
 - Encrypted session storage backed by Android Keystore. HTTP clients and artwork transport reuse connections, reject redirects, and restrict media authorization to the configured origin.
 - Cached home metadata, bounded/paged library reads, cancellation/debounce, lazy artwork, and scoped request refresh while the Requests UI is resumed. No per-card detail fetch or focus-triggered row reload. Artwork uses image tags for cache invalidation, known-missing images cause no image request, and the compact series header requests a smaller image.
 - Node 24 Pi service with Seerr viewer authentication, catalog discovery/search, explicit season requests, owned-request status, Radarr/qBittorrent observation where configured, stage history, encrypted SQLite sessions and logout. Library readiness verifies provider identity under the viewer’s authorization; the actual selected source ID is retained into playback. Catalog acquisition controls wait for the detailed library check. Standard movie searches correlate Radarr commands with bounded Prowlarr query history; owned approved requests can trigger a scoped search again. Missing telemetry stays unknown. Last-confirmed transfer progress survives outages and service restarts with an explicit stale label.
-- Default Gitleaks staged hook plus history scan in CI, Android/KMP build checks, service tests and native render-test source.
+- Local Gitleaks pre-commit hook, Android/KMP build checks, service tests and native render-test source.
 
 ## Run and install
 
