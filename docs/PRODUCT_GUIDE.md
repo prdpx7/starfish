@@ -70,13 +70,9 @@ Finesse must not independently create the same media request in Seerr, Radarr an
 
 ## 6. Scope and implementation truth
 
-**Present now:** browser-based phone/desktop/TV preview, sample catalog, photographic art, navigation, title details, local My List/preferences, simulated player, sample request journeys and a render/check loop.
+**Present now:** browser reference plus an Android TV alpha, shared KMP code and Pi service. See [implementation status](IMPLEMENTATION_STATUS.md) for built features, build instructions and unverified/device-dependent behavior. Some native paths use real service contracts, but successful fixture tests do not prove end-to-end compatibility with every installed service.
 
-**Not present yet:** installed Android/iOS/TV binaries, a production Finesse backend, real service polling, real request commands, real video playback, real account/profile enforcement, cross-device sync, notifications or native media capability validation.
-
-All current service evidence is fixture data. All proposed API routes and app routes are plans unless explicitly marked implemented. Initial recommendation rows are editorial fixtures, not a personalized algorithm. The “Top 10” style badge in the current hero is a mock-only decoration; production must only show a ranking backed by a defined dataset or replace it with truthful editorial wording.
-
-The current preview is a design iteration, not the full acceptance standard. Examples of known gaps: navigation preservation is incomplete, episode resume is keyed too coarsely, TV pairing is absent, some controls need larger touch targets, and loading/offline states are not all implemented. The build plan records these rather than treating the existing code as finished behavior.
+The browser's titles, recommendations, diagnostic scenarios and hero ranking remain fixtures. They must never silently replace real failures in the native app. Production still needs physical-device validation, complete acquisition/subtitle/recovery coverage, pairing, notifications and distribution work.
 
 ## 7. Definition of a successful experience
 

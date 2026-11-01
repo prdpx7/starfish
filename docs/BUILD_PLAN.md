@@ -54,14 +54,14 @@ These names are implementation references, not required architecture for native 
 - Existing services remain authoritative in their areas. Native clients stream through negotiated Jellyfin URLs using user-scoped access. Broad service keys never ship to clients.
 - Metadata/artwork caching, notifications and optional remote access may involve external providers/platform infrastructure. “Backend on Pi” does not mean internet catalog/push services are magically offline.
 
-No native or backend directories exist yet. Suggested future layout, to be created only when that phase starts:
+Android TV, shared KMP and Pi service modules now exist. Read [implementation status](IMPLEMENTATION_STATUS.md) for verified boundaries. Intended layout:
 
 ```text
-apps/tv/                  First deliverable: Compose for TV and Media3
-shared/                   KMP common domain/data code; platform implementations
+apps/tv/                  Implemented alpha: Compose for TV and Media3
+shared/                   Implemented KMP Android/JVM domain/data code
 apps/android/             Later Android phone UI
 apps/ios/                 iOS/iPadOS UI and playback
-services/finesse/          Pi API, auth, persistence and reconciliation
+services/finesse/          Implemented initial Pi API, auth and observation service
 services/finesse/adapters/ jellyfin, seerr, radarr, sonarr, prowlarr, qbittorrent, bazarr
 contracts/                Versioned schemas and compatibility fixtures
 ```

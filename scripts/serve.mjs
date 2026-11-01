@@ -6,11 +6,13 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg'
 http.createServer(async(req,res)=>{
  try {
  let path=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+ if(path==='/native-review'){res.writeHead(302,{Location:'/artifacts/native/review.html'});res.end();return;}
  if(path==='/review'){res.writeHead(302,{Location:'/artifacts/review.html'});res.end();return;}
  const review=/^\/artifacts\/(review\.html|(?:previous\/)?(?:home-desktop|home-mobile|home-tv|requests-desktop|journey-not-found|journey-mobile|requests-mobile)\.png)$/.test(path);
+ const native=/^\/artifacts\/native\/(review\.html|(?:connect-tv|home-tv|request-import-failed-tv)\.png)$/.test(path);
  const apk=path==='/downloads/finesse-tv-debug.apk';
  if(apk)path='/artifacts/downloads/finesse-tv-debug.apk';
- if(!review&&!apk&&path!=='/'&&!/^\/(src|public)\/[a-zA-Z0-9_./-]+$/.test(path))throw Error();
+ if(!review&&!native&&!apk&&path!=='/'&&!/^\/(src|public)\/[a-zA-Z0-9_./-]+$/.test(path))throw Error();
  const file=resolve(root,'.'+(path==='/'?'/index.html':path));
  if(!file.startsWith(root+'/'))throw Error();
  const data=await readFile(file);res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream','Cache-Control':'no-store'});res.end(data);

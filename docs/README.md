@@ -33,6 +33,10 @@ These four documents specify what to build. Current screenshots demonstrate an i
 - [Performance policy](PERFORMANCE.md)
 - [Secret protection and Git setup](GIT_SECURITY.md)
 
+## Current implementation
+
+[Android TV alpha status and build instructions](IMPLEMENTATION_STATUS.md).
+
 ## Supporting references
 
 - [API inventory and gaps](API_AUDIT.md)

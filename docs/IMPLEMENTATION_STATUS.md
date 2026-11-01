@@ -1,0 +1,55 @@
+# Implementation status: Android TV alpha
+
+Updated 2026-11-01. This document reports the implementation; the canonical specifications remain the target behavior.
+
+## Built
+
+- Kotlin Multiplatform `shared` module with Android and JVM targets, typed Jellyfin/session/catalog/request models, bounded API requests and conservative acquisition normalization.
+- Android TV launcher app in `apps/tv`, Compose for TV navigation/cards, Jellyfin connection form, Home, local-library search, My List using Jellyfin favorites, movie/series details and episode selection.
+- Media3 direct/compatible stream negotiation, native playback controls, seek/audio/subtitle access, session reporting and resume updates. Playback is actual media plumbing, not the browser mock's simulation; real-device compatibility/performance remains unverified.
+- Encrypted session storage backed by Android Keystore. HTTP clients and artwork transport reuse connections, reject redirects, and restrict media authorization to the configured origin.
+- Cached home metadata, bounded/paged library reads, cancellation/debounce, lazy artwork, and scoped request refresh while the Requests UI is resumed. No per-card detail fetch or focus-triggered row reload.
+- Node 24 Pi service with Seerr viewer authentication, catalog discovery/search, explicit season requests, owned-request status, Radarr/qBittorrent observation where configured, stage history, encrypted SQLite sessions and logout.
+- Default Gitleaks staged hook plus history scan in CI, Android/KMP build checks, service tests and native render-test source.
+
+## Run and install
+
+The local debug APK is generated at `apps/tv/build/outputs/apk/debug/tv-debug.apk` and copied to `artifacts/downloads/finesse-tv-debug.apk`. The preview server exposes only that named APK at `/downloads/finesse-tv-debug.apk`. Build outputs are ignored by Git.
+
+Install on a developer-enabled TV using `adb install -r <apk>`. Android 8/API 26 or newer is required by this alpha. The TV was not reachable over ADB during this session, so installation and physical remote/decoder testing have not been claimed.
+
+Connect using the client-reachable Jellyfin address and viewer credentials. Add the Finesse service address to enable catalog acquisition features. On this Pi the service runs on port 4180; a remote client must use the Pi address, not `127.0.0.1`. No endpoint credentials are embedded in the APK. HTTPS/VPN is required outside a trusted LAN; HTTP is unencrypted.
+
+Standard build with JDK 21 and Android SDK 35:
+
+```sh
+./gradlew :shared:jvmTest :apps:tv:assembleDebug :apps:tv:lintDebug
+node --test services/finesse/tests/server.test.mjs
+./gradlew :apps:tv:testDebugUnitTest
+```
+
+Native screenshots use Robolectric/API 34 and real Compose layouts with fixture state; they are distinct from hardware playback/performance tests. `scripts/native-feedback.sh` builds/checks and copies the APK. Set `NATIVE_SCREENSHOTS=1` to include native render tests.
+
+On this ARM64 Pi, Google's Linux resource compiler is run through a local x86 build adapter. Pass `AAPT2_PATH` to the feedback script (or `-Pandroid.aapt2FromMavenOverride=...` to Gradle). For native rendering, this host also needs a compatible x86 JVM/runtime because Robolectric does not ship Linux ARM64 graphics binaries; `FINESSE_TEST_JAVA` selects that local test JVM. These development tools stay outside Git and are not packaged into the app. A regular x86 Linux CI runner uses the normal SDK/JVM.
+
+## Verified in this workspace
+
+- Debug APK assembly and signing verification passed.
+- Eight KMP tests passed.
+- Three native Compose render/semantics tests passed (Robolectric API 34, 960×540). Captures were inspected; text contrast and failure-cause placement were corrected.
+- Android lint passed with no errors; dependency/update and platform-style warnings remain for release work.
+- Service ownership, conservative state derivation, duplicate prevention, encrypted persistence and logout fixture test passed.
+- The running service liveness endpoint responds; anonymous request access returns 401. No authenticated real-content acquisition/playback test or physical TV benchmark has been claimed.
+
+## Outstanding work before a real release
+
+- Validate installation, D-pad/focus/back behavior, playback, HDR/audio formats, codec selection, jank, input latency and networking on the actual TV.
+- Native capture/semantics tests now pass for connection, Home and import failure; their corrected images were inspected. Expand coverage to the rest of the native flows and test actual D-pad/focus/back behavior.
+- Add and verify per-source Prowlarr search telemetry. Current upstream search APIs can return empty results after errors, so this alpha refuses to invent a “no torrent found” result from an empty queue.
+- Complete Sonarr episode correlation, Bazarr subtitle acquisition, authenticated qBittorrent integration and permitted cause-specific recovery. Current retry is scoped to failed Seerr requests, not an indiscriminate download restart.
+- Add TV pairing, autoplay/next-episode policy, broader preferences, complete season/episode pagination, cross-catalog bookmarks, notifications and offline/reconnect polish.
+- My List currently represents Jellyfin library favorites; missing catalog bookmarks are not yet implemented.
+- Native requests contain observed logical checkpoints; earlier checkpoints are not marked green merely by inference. Fixture/simulation controls remain confined to the browser prototype/tests.
+- Ship a production signing/update/distribution path and profile/release benchmarks before claiming production readiness or “most optimal” performance.
+
+GitHub CLI is installed but not authenticated, and Git SSH access was unavailable. The private origin is configured; no remote push or CI run has been claimed. Use `gh auth login` on the machine to establish GitHub access without putting tokens in the repository/chat.

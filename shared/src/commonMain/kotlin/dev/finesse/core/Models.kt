@@ -1,0 +1,132 @@
+package dev.finesse.core
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Session(
+    val server: String,
+    val token: String,
+    val userId: String,
+    val userName: String,
+    val deviceId: String,
+    val serviceUrl: String? = null,
+    val serviceToken: String? = null,
+)
+
+@Serializable
+data class UserData(
+    @SerialName("PlaybackPositionTicks") val positionTicks: Long = 0,
+    @SerialName("Played") val played: Boolean = false,
+    @SerialName("IsFavorite") val favorite: Boolean = false,
+)
+
+@Serializable
+data class MediaItem(
+    @SerialName("Id") val id: String,
+    @SerialName("Name") val name: String,
+    @SerialName("Type") val type: String = "Movie",
+    @SerialName("Overview") val overview: String = "",
+    @SerialName("ProductionYear") val year: Int? = null,
+    @SerialName("RunTimeTicks") val runtimeTicks: Long? = null,
+    @SerialName("UserData") val userData: UserData = UserData(),
+    @SerialName("SeriesName") val seriesName: String? = null,
+    @SerialName("SeriesId") val seriesId: String? = null,
+    @SerialName("IndexNumber") val episode: Int? = null,
+    @SerialName("ParentIndexNumber") val season: Int? = null,
+    @SerialName("ImageTags") val imageTags: Map<String, String> = emptyMap(),
+    @SerialName("BackdropImageTags") val backdropTags: List<String> = emptyList(),
+) {
+    val title: String
+        get() = seriesName ?: name
+
+    val progress: Float
+        get() =
+            runtimeTicks
+                ?.takeIf { it > 0 }
+                ?.let { (userData.positionTicks.toDouble() / it).coerceIn(0.0, 1.0).toFloat() }
+                ?: 0f
+}
+
+@Serializable
+data class ItemPage(
+    @SerialName("Items") val items: List<MediaItem> = emptyList(),
+    @SerialName("TotalRecordCount") val total: Int = 0,
+)
+
+@Serializable
+data class MediaSource(
+    @SerialName("Id") val id: String,
+    @SerialName("SupportsDirectPlay") val directPlay: Boolean = false,
+    @SerialName("SupportsDirectStream") val directStream: Boolean = false,
+    @SerialName("TranscodingUrl") val transcodingUrl: String? = null,
+    @SerialName("RequiredHttpHeaders") val headers: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class PlaybackInfo(
+    @SerialName("MediaSources") val sources: List<MediaSource> = emptyList(),
+    @SerialName("PlaySessionId") val sessionId: String = "",
+    @SerialName("ErrorCode") val errorCode: String? = null,
+)
+
+data class Playback(
+    val item: MediaItem,
+    val url: String,
+    val sourceId: String,
+    val playSessionId: String,
+    val headers: Map<String, String>,
+    val method: String,
+)
+
+enum class AcquisitionStage {
+    REQUESTED,
+    APPROVAL,
+    SEARCHING,
+    NOT_FOUND,
+    REJECTED,
+    INDEXER_ERROR,
+    DOWNLOADING,
+    STALLED,
+    PAUSED,
+    IMPORTING,
+    IMPORT_FAILED,
+    SCANNING,
+    READY,
+    UNKNOWN,
+}
+
+data class AcquisitionObservation(
+    val stale: Boolean = false,
+    val playable: Boolean = false,
+    val approvalPending: Boolean = false,
+    val searchStarted: Boolean = false,
+    val searchComplete: Boolean = false,
+    val indexersHealthy: Boolean? = null,
+    val releaseCount: Int? = null,
+    val acceptedCount: Int? = null,
+    val downloadState: String? = null,
+    val downloaded: Boolean = false,
+    val importFailed: Boolean = false,
+    val imported: Boolean = false,
+)
+
+fun acquisitionStage(o: AcquisitionObservation): AcquisitionStage =
+    when {
+        o.stale -> AcquisitionStage.UNKNOWN
+        o.playable -> AcquisitionStage.READY
+        o.importFailed -> AcquisitionStage.IMPORT_FAILED
+        o.imported -> AcquisitionStage.SCANNING
+        o.downloaded -> AcquisitionStage.IMPORTING
+        o.downloadState == "paused" -> AcquisitionStage.PAUSED
+        o.downloadState == "stalled" -> AcquisitionStage.STALLED
+        o.downloadState == "downloading" -> AcquisitionStage.DOWNLOADING
+        o.approvalPending -> AcquisitionStage.APPROVAL
+        o.indexersHealthy == false -> AcquisitionStage.INDEXER_ERROR
+        o.searchComplete && o.indexersHealthy == true && o.releaseCount == 0 ->
+            AcquisitionStage.NOT_FOUND
+        o.searchComplete && (o.releaseCount ?: 0) > 0 && o.acceptedCount == 0 ->
+            AcquisitionStage.REJECTED
+        o.searchStarted -> AcquisitionStage.SEARCHING
+        else -> AcquisitionStage.REQUESTED
+    }

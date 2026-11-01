@@ -46,7 +46,7 @@ An automated screenshot is not visual review. A passing test suite is not proof 
 
 ## Implementation boundaries
 
-Current source is a dependency-free browser mock in `src/`, served by `scripts/serve.mjs`. There are no native client projects or production Finesse API adapters yet. Navigation labels and proposed routes are documented separately from current code names. `Activity` is an internal page name; the user-facing label is **Requests**.
+The repository now contains the browser reference (`src/`), an Android TV alpha (`apps/tv/`), KMP shared code (`shared/`) and the Pi service (`services/finesse/`). Read [implementation status](docs/IMPLEMENTATION_STATUS.md) before assuming a feature is live or verified. Native builds do not establish actual TV playback or performance. `Activity` is the browser's internal page name; the user-facing label is **Requests**.
 
 `upstream/` contains research checkouts. Do not edit them to implement Finesse or run/update the user's servers just because source is available. Research default branches are not production compatibility guarantees. Use `docs/upstream-lock.json` to identify inspected revisions.
 

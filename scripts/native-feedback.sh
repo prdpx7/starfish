@@ -12,3 +12,6 @@ fi
 mkdir -p artifacts/downloads
 cp apps/tv/build/outputs/apk/debug/tv-debug.apk artifacts/downloads/finesse-tv-debug.apk
 sha256sum artifacts/downloads/finesse-tv-debug.apk
+if [ "${NATIVE_SCREENSHOTS:-0}" = 1 ]; then
+    node scripts/native-report.mjs
+fi

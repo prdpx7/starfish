@@ -1,0 +1,46 @@
+name: Finesse checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Scan repository history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          gh release download v8.24.3 --repo gitleaks/gitleaks --pattern 'gitleaks_8.24.3_linux_x64.tar.gz' --pattern '*checksums.txt' --dir "$RUNNER_TEMP/gitleaks"
+          cd "$RUNNER_TEMP/gitleaks"
+          sha256sum --check --ignore-missing *checksums.txt
+          tar -xzf gitleaks_8.24.3_linux_x64.tar.gz gitleaks
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gitleaks/gitleaks" detect --source . --redact --no-banner
+      - name: Shared logic, Android UI and APK
+        run: ./gradlew :shared:jvmTest :apps:tv:testDebugUnitTest :apps:tv:assembleDebug :apps:tv:lintDebug
+      - name: Service and prototype tests
+        run: |
+          npm test
+          node --test services/finesse/tests/server.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: finesse-tv-checks
+          path: |
+            apps/tv/build/outputs/apk/debug/*.apk
+            apps/tv/build/reports/
+            shared/build/reports/
+            artifacts/native/*.png

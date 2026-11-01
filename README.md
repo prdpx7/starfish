@@ -2,6 +2,10 @@
 
 A single home for discovering, requesting and watching your own media. Intended clients: Android, iOS and Android TV. Backend: the existing Jellyfin / Jellyseerr or Seerr / Prowlarr / Radarr / Sonarr / qBittorrent / Bazarr stack on your Pi and internal NVMe.
 
+## Android TV alpha
+
+The first native app is Kotlin Multiplatform + Compose for TV + Media3. See [implementation status and build/install instructions](docs/IMPLEMENTATION_STATUS.md) and the [Pi service guide](services/finesse/README.md). The APK is a development build; hardware playback/performance validation remains required.
+
 ## Try the mock
 
 Open **[preview.html](preview.html)** directly in a browser. It is self-contained, requires no install or server, and uses locally cached photography with fictional sample titles. Add `?mode=tv` to its URL for TV mode, or use the TV preview button.
@@ -17,7 +21,7 @@ No npm packages are required. For another device on your LAN, use `HOST=0.0.0.0 
 
 Try Discover → Somewhere Wild → Request season 1 → View journey → Try a different outcome → Ready to watch → Play now. Use Requests → View journey to inspect no-results, rejected releases, indexer outages, stalled downloads and import failures. Recovery actions change sample state. Save titles to My List, search genres, change subtitle preferences, seek and reopen the mock player. TV preview accepts arrow keys, Enter and Escape. Preferences and progress persist locally where browser storage is available. Reset demo is in the profile/preferences screen.
 
-**Scope:** working interaction prototype, not installable native clients. Playback, requests, recommendations and server state are simulated. No connection to the Pi, actual downloads, push notifications or real cross-device sync yet. The implementation plan records production behavior beyond the mock.
+**Browser scope:** working interaction prototype. The separate native TV alpha is described above. Playback, requests, recommendations and server state are simulated. No connection to the Pi, actual downloads, push notifications or real cross-device sync yet. The implementation plan records production behavior beyond the mock.
 
 ## Development
 
