@@ -206,6 +206,7 @@ class Jellyfin(private val client: HttpClient) {
         item: MediaItem,
         profile: JsonObject,
         compatible: Boolean = false,
+        sourceId: String? = null,
     ): Playback {
         val info: PlaybackInfo =
             client
@@ -219,6 +220,7 @@ class Jellyfin(private val client: HttpClient) {
                             put("DeviceProfile", profile)
                             put("StartTimeTicks", item.resumeTicks)
                             put("IsPlayback", true)
+                            if (sourceId != null) put("MediaSourceId", sourceId)
                             put("AutoOpenLiveStream", true)
                             put("EnableDirectPlay", !compatible)
                             put("EnableDirectStream", !compatible)
@@ -229,7 +231,8 @@ class Jellyfin(private val client: HttpClient) {
                 }
                 .body()
         val source =
-            info.sources.firstOrNull()
+            (if (sourceId == null) info.sources.firstOrNull()
+            else info.sources.find { it.id == sourceId })
                 ?: error(
                     "No playable source was returned. Check the item and your Jellyfin playback permissions."
                 )

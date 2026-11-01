@@ -146,7 +146,23 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
         item { Text(title.overview, color = Secondary, fontSize = 20.sp, lineHeight = 29.sp) }
         if (state.error != null)
             item { Text(state.error!!, color = Color(0xFFF2A3A3), fontSize = 18.sp) }
-        if (title.jellyfinItemId != null)
+        if (title.availability == "checking" || title.availability == "unconfirmed") {
+            item {
+                Text(
+                    if (title.availability == "checking") "Checking your library…"
+                    else
+                        "Library availability could not be confirmed. Check again before requesting another copy.",
+                    color = Secondary,
+                    fontSize = 18.sp,
+                )
+            }
+            if (title.availability == "unconfirmed")
+                item {
+                    Button(onClick = { model.selectCatalog(title) }, enabled = !state.busy) {
+                        Text("Check library again")
+                    }
+                }
+        } else if (title.jellyfinItemId != null)
             item {
                 Button(onClick = { model.openAvailable(title) }) { Text("Open in your library") }
             }

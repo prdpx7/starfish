@@ -293,7 +293,7 @@ fun PlayerScreen(state: LibraryState, model: LibraryModel) {
                                         )
                                 )
                             model.closePlayer(player.currentPosition.coerceAtLeast(0))
-                            model.play(item, compatible = true)
+                            model.play(item, compatible = true, sourceId = playback.sourceId)
                         }
                     ) {
                         Text("Try compatible stream")

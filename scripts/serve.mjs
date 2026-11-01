@@ -32,7 +32,7 @@ http
           path,
         );
       const native =
-        /^\/artifacts\/native\/(review\.html|(?:connect-tv|home-tv|request-import-failed-tv|request-not-found-tv|request-stale-tv|series-tv|series-error-tv|next-episode-tv|next-unavailable-tv|next-failed-tv)\.png)$/.test(
+        /^\/artifacts\/native\/(review\.html|(?:connect-tv|home-tv|request-import-failed-tv|request-not-found-tv|request-stale-tv|series-tv|series-error-tv|next-episode-tv|next-unavailable-tv|next-failed-tv|catalog-unconfirmed-tv)\.png)$/.test(
           path,
         );
       const apk = path === "/downloads/finesse-tv-debug.apk";

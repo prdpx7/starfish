@@ -3,6 +3,7 @@ package dev.finesse.core
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
+import io.ktor.http.content.TextContent
 import kotlin.test.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
@@ -10,6 +11,45 @@ import kotlinx.serialization.json.buildJsonObject
 class JellyfinTest {
     private val session =
         Session("https://media.example", "fixture-session", "user", "Viewer", "device")
+
+    @Test
+    fun requestedMediaSourceIsNegotiatedAndSelectedWithoutFallingBackToAnotherEdition() = runTest {
+        var calls = 0
+        val engine = MockEngine { request ->
+            val expectedSource = if (++calls == 1) "uhd" else "missing"
+            assertTrue(
+                (request.body as TextContent).text.contains("\"MediaSourceId\":\"$expectedSource\"")
+            )
+            respond(
+                """{"MediaSources":[{"Id":"hd","SupportsDirectPlay":true},{"Id":"uhd","SupportsDirectPlay":true}],"PlaySessionId":"play"}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val client = HttpClient(engine) { finesseDefaults() }
+        try {
+            val playback =
+                Jellyfin(client)
+                    .playback(
+                        session,
+                        MediaItem("movie", "Movie"),
+                        buildJsonObject {},
+                        sourceId = "uhd",
+                    )
+            assertEquals("uhd", playback.sourceId)
+            assertEquals("uhd", Url(playback.url).parameters["MediaSourceId"])
+            assertFailsWith<IllegalStateException> {
+                Jellyfin(client)
+                    .playback(
+                        session,
+                        MediaItem("movie", "Movie"),
+                        buildJsonObject {},
+                        sourceId = "missing",
+                    )
+            }
+        } finally {
+            client.close()
+        }
+    }
 
     @Test
     fun libraryRequestsOneBoundedPageWithoutPlaybackSources() = runTest {

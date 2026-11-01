@@ -1,4 +1,6 @@
 import http from "node:http";
+import { ApiError, upstream } from "./http.mjs";
+import { LibraryLookup, playableSource } from "./library.mjs";
 import {
   mappedIndexers,
   searchEvidence,
@@ -102,38 +104,6 @@ const rates = new Map(),
   cache = new Map();
 const sessionAge = 30 * 24 * 60 * 60 * 1000;
 const hash = (s) => createHash("sha256").update(s).digest("hex");
-class ApiError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-async function upstream(url, { headers = {}, body, method = "GET" } = {}) {
-  const r = await fetch(url, {
-    method,
-    headers: {
-      Accept: "application/json",
-      ...headers,
-      ...(body ? { "Content-Type": "application/json" } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(12_000),
-    redirect: "error",
-  });
-  if (!r.ok)
-    throw new ApiError(
-      r.status === 401 || r.status === 403 ? r.status : 502,
-      r.status === 401
-        ? "Your service session expired. Sign in again."
-        : r.status === 403
-          ? "Your account cannot perform this action."
-          : "An upstream service could not complete this action.",
-    );
-  return {
-    data: r.status === 204 ? null : await r.json(),
-    cookies: r.headers.getSetCookie?.() || [],
-  };
-}
 async function readJson(req) {
   let bytes = 0,
     parts = [];
@@ -173,6 +143,8 @@ async function memo(key, ttl, work) {
   inflight.set(key, task);
   return task;
 }
+const library = new LibraryLookup(config.jellyfin, memo);
+
 function authorize(req) {
   const token = req.headers.authorization?.replace(/^Bearer /, "");
   const s = token && sessions.get(hash(token));
@@ -189,7 +161,8 @@ const catalog = (t) => ({
   posterPath: t.posterPath || null,
   backdropPath: t.backdropPath || null,
   status: t.mediaInfo?.status || null,
-  jellyfinItemId: t.mediaInfo?.jellyfinMediaId || null,
+  jellyfinItemId: null,
+  availability: "checking",
   seasons: (t.seasons || [])
     .filter((x) => x.seasonNumber > 0)
     .map((x) => x.seasonNumber),
@@ -359,6 +332,7 @@ async function observe(s, r) {
     progressStale = false,
     progressUpdatedAt = null;
   let jellyfinItemId = null;
+  let jellyfinSourceId = null;
   let evidence = [];
   let fresh = true;
   let allowedActions = r.status === 4 ? ["retry"] : [];
@@ -368,39 +342,22 @@ async function observe(s, r) {
     );
   if (stage === "denied") evidence.push("The owner declined this request.");
   if (r.status === 2) {
-    try {
-      const query = new URLSearchParams({
-        UserId: s.jellyfinUser,
-        Recursive: "true",
-        AnyProviderIdEquals: `tmdb.${tmdb}`,
-        IncludeItemTypes: type === "tv" ? "Episode" : "Movie",
-        Limit: "1",
-        Fields: "MediaSources",
-      });
-      const result = (
-        await upstream(`${config.jellyfin}/Items?${query}`, {
-          headers: { "X-Emby-Token": s.jellyfinToken },
-        })
-      ).data;
-      const playable = result.Items?.find((x) =>
-        x.MediaSources?.some(
-          (source) =>
-            !r.is4k ||
-            source.MediaStreams?.some(
-              (stream) => stream.Type === "Video" && stream.Width >= 3840,
-            ),
-        ),
-      );
-      if (playable && type !== "tv") {
-        stage = "ready";
-        jellyfinItemId = playable.Id;
-        evidence.push(
-          "Jellyfin exposes an authorized library item. Playback negotiation is still performed on Play.",
-        );
+    if (type !== "tv") {
+      try {
+        const item = await library.title(s, r, title);
+        const source = playableSource(item, r.is4k === true);
+        if (source) {
+          stage = "ready";
+          jellyfinItemId = item.Id;
+          jellyfinSourceId = source.Id;
+          evidence.push(
+            "Jellyfin confirms this title’s provider identity and exposes an authorized media source. Playback negotiation is still performed on Play.",
+          );
+        }
+      } catch {
+        fresh = false;
+        evidence.push("Jellyfin availability could not be refreshed.");
       }
-    } catch {
-      fresh = false;
-      evidence.push("Jellyfin availability could not be refreshed.");
     }
     if (
       stage !== "ready" &&
@@ -541,6 +498,7 @@ async function observe(s, r) {
     allowedActions,
     is4k: r.is4k === true,
     jellyfinItemId,
+    jellyfinSourceId,
     id: r.id,
     mediaId: tmdb,
     mediaType: type,
@@ -649,6 +607,29 @@ const server = http.createServer(async (req, res) => {
         const [, , , type, id] = url.pathname.split("/");
         const data = await seerr(s, `/${type}/${id}`);
         result = catalog({ ...data, mediaType: type });
+        try {
+          const item = await library.title(
+            s,
+            {
+              type,
+              media: {
+                ...data.mediaInfo,
+                tmdbId: Number(id),
+                tvdbId: data.mediaInfo?.tvdbId || data.externalIds?.tvdbId,
+              },
+            },
+            data,
+          );
+          const available = item && (type === "tv" || playableSource(item));
+          result.jellyfinItemId = available ? item.Id : null;
+          result.availability = available
+            ? "available"
+            : [4, 5].includes(result.status)
+              ? "unconfirmed"
+              : "requestable";
+        } catch {
+          result.availability = "unconfirmed";
+        }
       } else if (
         req.method === "POST" &&
         /^\/v1\/requests\/\d+\/search$/.test(url.pathname)

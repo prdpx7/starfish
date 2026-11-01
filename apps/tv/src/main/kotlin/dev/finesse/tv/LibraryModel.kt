@@ -439,14 +439,14 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
-    fun play(item: MediaItem, compatible: Boolean = false) {
+    fun play(item: MediaItem, compatible: Boolean = false, sourceId: String? = null) {
         if (mutable.value.busy || item.location in setOf("Virtual", "Offline")) return
         val session = mutable.value.session ?: return
         mutable.update { it.copy(busy = true, error = null) }
         playJob =
             viewModelScope.launch(Dispatchers.IO) {
                 try {
-                    val playback = api.playback(session, item, app.profile, compatible)
+                    val playback = api.playback(session, item, app.profile, compatible, sourceId)
                     mutable.update {
                         it.copy(playback = playback, playbackEnded = false, nextEpisode = null)
                     }
@@ -638,7 +638,9 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
 
     fun selectCatalog(item: CatalogTitle?) {
         detailJob?.cancel()
-        mutable.update { it.copy(catalogTitle = item, error = null) }
+        mutable.update {
+            it.copy(catalogTitle = item?.copy(availability = "checking"), error = null)
+        }
         val s = mutable.value.session ?: return
         if (item == null) return
         detailJob =
@@ -646,10 +648,22 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                 try {
                     val detail = service.detail(s, item)
                     mutable.update {
-                        if (it.catalogTitle?.id == item.id) it.copy(catalogTitle = detail) else it
+                        if (it.catalogTitle?.id == item.id && it.catalogTitle.type == item.type)
+                            it.copy(catalogTitle = detail)
+                        else it
                     }
                 } catch (e: Exception) {
                     fail(e)
+                    mutable.update { state ->
+                        if (
+                            state.catalogTitle?.id == item.id &&
+                                state.catalogTitle.type == item.type
+                        )
+                            state.copy(
+                                catalogTitle = state.catalogTitle.copy(availability = "unconfirmed")
+                            )
+                        else state
+                    }
                 }
             }
     }
@@ -816,7 +830,13 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch(Dispatchers.IO) {
                 try {
                     val item = api.item(session, id)
-                    val playback = api.playback(session, item, app.profile)
+                    val playback =
+                        api.playback(
+                            session,
+                            item,
+                            app.profile,
+                            sourceId = request.jellyfinSourceId,
+                        )
                     mutable.update {
                         it.copy(playback = playback, playbackEnded = false, nextEpisode = null)
                     }

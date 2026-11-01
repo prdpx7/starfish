@@ -35,6 +35,8 @@ These four documents specify what to build. Current screenshots demonstrate an i
 
 ## Current implementation
 
+[Session handoff and exact next steps](HANDOFF.md).
+
 [Android TV alpha status and build instructions](IMPLEMENTATION_STATUS.md).
 
 ## Supporting references

@@ -2,6 +2,8 @@
 
 These instructions apply throughout this repository, regardless of agent/model. The current user's instructions take precedence. Use the same product intent, visual standards and validation process for every model; do not substitute a simpler design because of model choice.
 
+Read [the session handoff](docs/HANDOFF.md) first when resuming work; it records current runtime/build details and unfinished integration boundaries.
+
 ## Read before changing the product
 
 1. [Product principles](docs/PRODUCT_GUIDE.md): what we are building and why.

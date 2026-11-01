@@ -16,6 +16,7 @@ data class CatalogTitle(
     val posterPath: String? = null,
     val backdropPath: String? = null,
     val status: Int? = null,
+    val availability: String = "checking",
     val jellyfinItemId: String? = null,
     val seasons: List<Int> = emptyList(),
 )
@@ -41,6 +42,7 @@ data class RequestStatus(
     val history: List<RequestEvent> = emptyList(),
     val jellyfinItemId: String? = null,
     val allowedActions: List<String> = emptyList(),
+    val jellyfinSourceId: String? = null,
     val is4k: Boolean = false,
 )
 

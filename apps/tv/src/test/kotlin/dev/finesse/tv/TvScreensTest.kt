@@ -288,6 +288,39 @@ class TvScreensTest {
     }
 
     @Test
+    fun catalogDoesNotOfferDuplicateRequestWhileLibraryAvailabilityIsUnconfirmed() {
+        render {
+            CatalogDetail(
+                LibraryState(
+                    booting = false,
+                    catalogTitle =
+                        CatalogTitle(123, "The Last Orbit", "movie", availability = "unconfirmed"),
+                ),
+                model,
+            )
+        }
+        compose.onNodeWithText("Request movie").assertDoesNotExist()
+        compose.onNodeWithText("Check library again").assertIsDisplayed().assertIsEnabled()
+        capture("catalog-unconfirmed-tv")
+    }
+
+    @Test
+    fun catalogWaitsForIdentityVerificationBeforeShowingAnAcquisitionAction() {
+        render {
+            CatalogDetail(
+                LibraryState(
+                    booting = false,
+                    catalogTitle = CatalogTitle(123, "The Last Orbit", "movie"),
+                ),
+                model,
+            )
+        }
+        compose.onNodeWithText("Checking your library…").assertIsDisplayed()
+        compose.onNodeWithText("Request movie").assertDoesNotExist()
+        compose.onNodeWithText("Open in your library").assertDoesNotExist()
+    }
+
+    @Test
     fun signInIsExplicitAndHasNoFakeLibrary() {
         render { FinesseContent(LibraryState(booting = false), model) }
         compose.onNodeWithText("Connect library").assertIsNotEnabled()

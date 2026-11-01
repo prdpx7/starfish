@@ -100,8 +100,23 @@ test("service enforces identity, request ownership and truthful progress, and pe
       } else result = commands;
     } else if (req.url === "/api/v1/request/11")
       result = { id: 11, requestedBy: { id: 8 } };
-    else if (req.url.startsWith("/Items?")) result = { Items: libraryItems };
-    else if (req.url.startsWith("/api/v3/queue")) {
+    else if (req.url.startsWith("/Items?")) {
+      const url = new URL(req.url, origin);
+      assert.equal(url.searchParams.has("AnyProviderIdEquals"), false);
+      assert.equal(url.searchParams.get("UserId"), "library-user");
+      result = { Items: libraryItems };
+    } else if (req.url.startsWith("/Items/")) {
+      const url = new URL(req.url, origin);
+      assert.equal(url.searchParams.get("UserId"), "library-user");
+      assert.equal(req.headers["x-emby-token"], "fixture-jellyfin-token");
+      result = libraryItems.find(
+        (item) => item.Id === decodeURIComponent(url.pathname.split("/")[2]),
+      );
+      if (!result) {
+        res.statusCode = 404;
+        result = { error: "not found" };
+      }
+    } else if (req.url.startsWith("/api/v3/queue")) {
       currentRequests++;
       if (queueUnavailable) {
         res.statusCode = 503;
@@ -294,9 +309,15 @@ test("service enforces identity, request ownership and truthful progress, and pe
     libraryItems = [
       {
         Id: "edition",
-        MediaSources: [{ MediaStreams: [{ Type: "Video", Width: 1920 }] }],
+        Type: "Movie",
+        ProviderIds: { Tmdb: "123" },
+        LocationType: "FileSystem",
+        MediaSources: [
+          { Id: "hd-source", MediaStreams: [{ Type: "Video", Width: 1920 }] },
+        ],
       },
     ];
+    own.media.jellyfinMediaId4k = "edition";
     let edition = await (
       await fetch(service + "/v1/requests/10", { headers })
     ).json();
@@ -312,12 +333,29 @@ test("service enforces identity, request ownership and truthful progress, and pe
       ).status,
       409,
     );
-    libraryItems[0].MediaSources[0].MediaStreams[0].Width = 3840;
+    libraryItems[0].MediaSources.push({
+      Id: "uhd-source",
+      MediaStreams: [{ Type: "Video", Width: 3840 }],
+    });
     edition = await (
       await fetch(service + "/v1/requests/10", { headers })
     ).json();
     assert.equal(edition.stage, "ready");
     assert.equal(edition.jellyfinItemId, "edition");
+    assert.equal(edition.jellyfinSourceId, "uhd-source");
+    libraryItems[0].ProviderIds.Tmdb = "999";
+    edition = await (
+      await fetch(service + "/v1/requests/10", { headers })
+    ).json();
+    assert.notEqual(edition.stage, "ready");
+    assert.equal(edition.jellyfinItemId, null);
+    libraryItems[0].ProviderIds.Tmdb = "123";
+    libraryItems[0].Type = "Episode";
+    edition = await (
+      await fetch(service + "/v1/requests/10", { headers })
+    ).json();
+    assert.notEqual(edition.stage, "ready");
+    delete own.media.jellyfinMediaId4k;
     own.is4k = false;
     libraryItems = [];
     queue = [

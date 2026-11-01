@@ -37,11 +37,12 @@ export function mappedIndexers(indexers, prowlarrUrl) {
   return { ids: [...ids], unmapped };
 }
 
-export function searchEvidence({
+function deriveSearch({
   commands,
   history,
   sources,
-  movie,
+  matchesCommand,
+  matchesQuery,
   requestCreatedAt,
   historyComplete = false,
   now = Date.now(),
@@ -49,8 +50,7 @@ export function searchEvidence({
   const created = time(requestCreatedAt);
   const candidates = commands.filter(
     (c) =>
-      c.name === "MoviesSearch" &&
-      c.body?.movieIds?.includes(movie.id) &&
+      matchesCommand(c) &&
       Number.isFinite(created) &&
       time(c.queued || c.started) >= created - 2000,
   );
@@ -73,7 +73,7 @@ export function searchEvidence({
       evidence: [
         command.status === "queued"
           ? "The library manager accepted the search and is waiting to run it."
-          : "The library manager is searching for this movie.",
+          : "The library manager is searching for this title.",
       ],
       complete: false,
     };
@@ -118,14 +118,11 @@ export function searchEvidence({
   const rows = history.filter((row) => {
     const at = time(row.date),
       data = row.data || {};
-    const matchesId =
-      (data.tmdbId != null && String(data.tmdbId) === String(movie.tmdbId)) ||
-      (movie.imdbId && data.imdbId && imdb(data.imdbId) === imdb(movie.imdbId));
     return (
       (row.eventType === 2 || row.eventType === "indexerQuery") &&
       at >= start - 2000 &&
       at <= end + 2000 &&
-      matchesId &&
+      matchesQuery(data) &&
       sources.ids.includes(row.indexerId)
     );
   });
@@ -169,6 +166,43 @@ export function searchEvidence({
         : `The search completed with reported hits from your sources. Download selection is handled by the library manager.`,
     ],
   };
+}
+
+export function searchEvidence({ movie, ...input }) {
+  return deriveSearch({
+    ...input,
+    matchesCommand: (c) =>
+      c.name === "MoviesSearch" && c.body?.movieIds?.includes(movie.id),
+    matchesQuery: (data) =>
+      (data.tmdbId != null && String(data.tmdbId) === String(movie.tmdbId)) ||
+      Boolean(
+        movie.imdbId && data.imdbId && imdb(data.imdbId) === imdb(movie.imdbId),
+      ),
+  });
+}
+
+export function episodeSearchEvidence({ series, episode, ...input }) {
+  return deriveSearch({
+    ...input,
+    matchesCommand: (c) =>
+      (c.name === "EpisodeSearch" &&
+        c.body?.episodeIds?.includes(episode.id)) ||
+      (c.name === "SeasonSearch" &&
+        c.body?.seriesId === series.id &&
+        c.body?.seasonNumber === episode.seasonNumber) ||
+      (c.name === "SeriesSearch" && c.body?.seriesId === series.id),
+    matchesQuery: (data) =>
+      ((data.tvdbId != null && String(data.tvdbId) === String(series.tvdbId)) ||
+        Boolean(
+          series.imdbId &&
+            data.imdbId &&
+            imdb(data.imdbId) === imdb(series.imdbId),
+        )) &&
+      /^\d+$/.test(String(data.season ?? "")) &&
+      Number(data.season) === episode.seasonNumber &&
+      /^\d+$/.test(String(data.episode ?? "")) &&
+      Number(data.episode) === episode.episodeNumber,
+  });
 }
 
 export function safeEvidence(value) {
@@ -225,7 +259,7 @@ export function queueObservation(entry) {
     };
     evidence.push(
       explanation[stage] ||
-        "The library manager is tracking a download for this movie.",
+        "The library manager is tracking a download for this title.",
     );
   }
   return { stage, percent, evidence };

@@ -12,7 +12,7 @@ Updated 2026-11-01. This document reports the implementation; the canonical spec
 - MediaSession transport integration, audio focus, screen wake only during playback, Back-to-dismiss controls, ordered session reports and per-episode local progress/completion updates. Hardware interaction remains to be verified.
 - Encrypted session storage backed by Android Keystore. HTTP clients and artwork transport reuse connections, reject redirects, and restrict media authorization to the configured origin.
 - Cached home metadata, bounded/paged library reads, cancellation/debounce, lazy artwork, and scoped request refresh while the Requests UI is resumed. No per-card detail fetch or focus-triggered row reload. Artwork uses image tags for cache invalidation, known-missing images cause no image request, and the compact series header requests a smaller image.
-- Node 24 Pi service with Seerr viewer authentication, catalog discovery/search, explicit season requests, owned-request status, Radarr/qBittorrent observation where configured, stage history, encrypted SQLite sessions and logout. Standard movie searches correlate Radarr commands with bounded Prowlarr query history; owned approved requests can trigger a scoped search again. Missing telemetry stays unknown. Last-confirmed transfer progress survives outages and service restarts with an explicit stale label.
+- Node 24 Pi service with Seerr viewer authentication, catalog discovery/search, explicit season requests, owned-request status, Radarr/qBittorrent observation where configured, stage history, encrypted SQLite sessions and logout. Library readiness verifies provider identity under the viewer’s authorization; the actual selected source ID is retained into playback. Catalog acquisition controls wait for the detailed library check. Standard movie searches correlate Radarr commands with bounded Prowlarr query history; owned approved requests can trigger a scoped search again. Missing telemetry stays unknown. Last-confirmed transfer progress survives outages and service restarts with an explicit stale label.
 - Default Gitleaks staged hook plus history scan in CI, Android/KMP build checks, service tests and native render-test source.
 
 ## Run and install
@@ -38,8 +38,8 @@ On this ARM64 Pi, Google's Linux resource compiler is run through a local x86 bu
 ## Verified in this workspace
 
 - Debug APK assembly and signing verification passed.
-- Fourteen KMP tests passed, including bounded season episode queries, two-item successor reads, identity/order gaps, combined episodes and replay resume positions.
-- Ten native Compose render/semantics/input tests passed (Robolectric API 34, 960×540). Coverage includes connection, Home, request recovery, stale transfer progress, season selection, retained episode-page failure, and next-episode/outage/negotiation-failure controls. D-pad activation exercises Play, Cancel, Retry and Browse series; focus and captures are reviewed in the feedback loop.
+- Fifteen KMP tests passed, including bounded season episode queries, two-item successor reads, identity/order gaps, combined episodes and replay resume positions.
+- Twelve native Compose render/semantics/input tests passed (Robolectric API 34, 960×540). Coverage includes connection, Home, request recovery, stale transfer progress, season selection, retained episode-page failure, and next-episode/outage/negotiation-failure controls. D-pad activation exercises Play, Cancel, Retry and Browse series; focus and captures are reviewed in the feedback loop.
 - Android lint passed with no errors; dependency/update and platform-style warnings remain for release work.
 - Service ownership, conservative state derivation, duplicate prevention, encrypted persistence and logout fixture test passed.
 - The running service liveness endpoint responds; anonymous request access returns 401. No authenticated real-content acquisition/playback test or physical TV benchmark has been claimed.
@@ -55,4 +55,4 @@ On this ARM64 Pi, Google's Linux resource compiler is run through a local x86 bu
 - Native requests contain observed logical checkpoints; earlier checkpoints are not marked green merely by inference. Fixture/simulation controls remain confined to the browser prototype/tests.
 - Ship a production signing/update/distribution path and profile/release benchmarks before claiming production readiness or “most optimal” performance.
 
-GitHub CLI is installed but not authenticated, and Git SSH access was unavailable. The private origin is configured; no remote push or CI run has been claimed. Use `gh auth login` on the machine to establish GitHub access without putting tokens in the repository/chat.
+GitHub CLI is installed but its API login is not established. Git SSH access is available using the user’s loaded agent; it does not require another OAuth login. Revalidate remote refs for push/CI status. See [session handoff](HANDOFF.md) for exact environment details and the unfinished, unconnected Sonarr adapter.

@@ -13,6 +13,7 @@ const shots = [
   "next-episode-tv",
   "next-unavailable-tv",
   "next-failed-tv",
+  "catalog-unconfirmed-tv",
 ];
 const apk = await readFile("artifacts/downloads/finesse-tv-debug.apk");
 const hash = createHash("sha256").update(apk).digest("hex");
