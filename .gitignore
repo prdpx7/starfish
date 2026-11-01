@@ -1,0 +1,15 @@
+upstream/
+node_modules/
+.env*
+artifacts/
+.gradle/
+.kotlin/
+.idea/
+**/build/
+local.properties
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+.DS_Store

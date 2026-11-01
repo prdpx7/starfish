@@ -1,0 +1,74 @@
+[
+  {
+    "name": "jellyfin",
+    "repo": "jellyfin/jellyfin",
+    "retrievedAt": "2026-11-01T12:59:46.362403+00:00",
+    "commit": "5b385862fb97201d954a6ac7c9c745d791a738fa",
+    "branch": "master",
+    "commitDate": "2026-11-01T05:32:05Z",
+    "status": "downloaded"
+  },
+  {
+    "name": "jellyseerr",
+    "repo": "fallenbagel/jellyseerr",
+    "retrievedAt": "2026-11-01T12:59:46.362646+00:00",
+    "commit": "dca1af6af26312ec13ffb4920e5dd948049962ad",
+    "branch": "develop",
+    "commitDate": "2026-11-01T12:25:07+08:00",
+    "status": "downloaded"
+  },
+  {
+    "name": "seerr",
+    "repo": "seerr-team/seerr",
+    "retrievedAt": "2026-11-01T12:59:46.362835+00:00",
+    "commit": "dca1af6af26312ec13ffb4920e5dd948049962ad",
+    "branch": "develop",
+    "commitDate": "2026-11-01T12:25:07+08:00",
+    "status": "downloaded"
+  },
+  {
+    "name": "prowlarr",
+    "repo": "Prowlarr/Prowlarr",
+    "retrievedAt": "2026-11-01T12:59:46.363040+00:00",
+    "commit": "3326e2d4aa978f35fa7e44f66758ebfc8f553d67",
+    "branch": "develop",
+    "commitDate": "2026-10-30T20:11:15+01:00",
+    "status": "downloaded"
+  },
+  {
+    "name": "radarr",
+    "repo": "Radarr/Radarr",
+    "retrievedAt": "2026-11-01T12:59:48.144901+00:00",
+    "commit": "b5f3eeb996282ea1fd714474ee4c7b561f40cdcc",
+    "branch": "develop",
+    "commitDate": "2026-10-31T22:59:47+01:00",
+    "status": "downloaded"
+  },
+  {
+    "name": "sonarr",
+    "repo": "Sonarr/Sonarr",
+    "retrievedAt": "2026-11-01T12:59:48.759084+00:00",
+    "commit": "9a41dfc129d5bbf8f3950f871623b46eea4f914e",
+    "branch": "develop",
+    "commitDate": "2026-10-31T13:25:37-07:00",
+    "status": "downloaded"
+  },
+  {
+    "name": "qbittorrent",
+    "repo": "qbittorrent/qBittorrent",
+    "retrievedAt": "2026-11-01T12:59:49.296531+00:00",
+    "commit": "62259b84b333ed5d8db106199db72dbe90ea90c1",
+    "branch": "master",
+    "commitDate": "2026-10-31T21:27:53+08:00",
+    "status": "downloaded"
+  },
+  {
+    "name": "bazarr",
+    "repo": "morpheus65535/bazarr",
+    "retrievedAt": "2026-11-01T12:59:49.542168+00:00",
+    "commit": "bfe4593b04caa16eb4a09c2a233777b0bd7723b6",
+    "branch": "master",
+    "commitDate": "2026-10-11T16:12:30-04:00",
+    "status": "downloaded"
+  }
+]
