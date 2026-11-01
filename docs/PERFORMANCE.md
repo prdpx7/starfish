@@ -18,6 +18,20 @@ For every fetch, identify its consumer, trigger, freshness, cancellation and upp
 - Keep progress updates isolated to their visible component; do not rebuild/recompose the catalog for every playback tick. Use stable item keys and immutable screen values.
 - Initial policy targets (tune with measurements): library/episode page 40 items; successor lookup two summaries; up to 3 independent home requests; home metadata freshness 60 seconds; search debounce 300 ms; no background request polling while the UI is stopped. Active request monitoring will use events plus bounded reconciliation, with backoff on failures.
 
+## Client-local cache policy
+
+The user approved better caching and purge behavior, not a larger frontend or a new backend. Use [client-only architecture](CLIENT_ARCHITECTURE.md). The TV client now uses bounded SQLite metadata caching; encrypted sessions and small per-profile preferences remain separate. Its implemented limits and unverified measurement boundaries are in [implementation status](IMPLEMENTATION_STATUS.md).
+
+- Key metadata, pages and observations by backend origin, authorized profile and stable media/query/scope identity. Never reuse another profile's private data.
+- Cache compact summary projections. Load detail, source/track metadata and playback negotiation on entry or explicit action, not per poster.
+- Display retained metadata promptly with its freshness; refresh stale visible scopes, deduplicate concurrent reads and ignore obsolete responses. A failed refresh retains useful stale data, not a false empty state.
+- Replace successfully refreshed page membership transactionally; do not append indefinitely or treat one page as a complete library. Remove confirmed deletions, but do not delete cached data merely because a backend read failed.
+- Every persistent cache needs age and entry/byte bounds plus eviction. Keep only a small active working set in memory, not a second whole-library catalog. Define concrete caps with the implementation and validate them in tests.
+- Keep artwork in its own bounded disk/memory cache. Request suitable dimensions and use backend artwork revisions/tags for invalidation.
+- Purge profile/server cache on explicit removal or logout, cancel its in-flight work, and prevent late replies from restoring purged data. A clear-cache action must not delete bookmarks/preferences or change backend media/watch state.
+- Keep durable user choices separate from evictable metadata. Credentials remain in platform secure storage, never plaintext SQLite. Cached availability does not authorize Play or mutations; revalidate through existing services.
+- No whole-library preloading, unbounded history or hidden-screen background polling. Keep database I/O, decoding and cleanup off the main thread.
+
 ## Playback and rendering
 
 - Prefer hardware-accelerated UI and device-supported hardware decoding. Inspect codec support and actual decoder selection; a software fallback can consume more resources and is never assumed equivalent.

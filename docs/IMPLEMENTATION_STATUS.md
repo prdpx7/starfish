@@ -1,58 +1,52 @@
 # Implementation status: Android TV alpha
 
-Updated 2026-11-01. This document reports the implementation; the canonical specifications remain the target behavior.
+Updated 2026-11-01. This records implemented boundaries, not completion of the canonical product specification.
+
+## Architecture
+
+Finesse is the native Kotlin client. The existing Pi media services are the backend. There is no required Finesse server. All edits, tests, builds and artifacts are produced on the development machine, not the Pi. Read [client-only architecture](CLIENT_ARCHITECTURE.md).
+
+The older Node experiment remains under `services/finesse/` as historical code/evidence. Native dependencies on it have been removed. Do not expand or deploy it.
 
 ## Built
 
-- Kotlin Multiplatform `shared` module with Android and JVM targets, typed Jellyfin/session/catalog/request models, bounded API requests and conservative acquisition normalization.
-- Android TV launcher app in `apps/tv`, Compose for TV navigation/cards, Jellyfin connection form, Home, local-library search, My List using Jellyfin favorites, movie/series details and episode selection.
-- Media3 direct/compatible stream negotiation, native playback controls, seek/audio/subtitle access, session reporting and resume updates. Playback is actual media plumbing, not the browser mock's simulation; real-device compatibility/performance remains unverified.
-- Series detail with season selection, 40-item episode pages, loading/error retention, explicit page retry, lazy continuation near the list end, and saved list/focus context across playback. No fixed first-100-episodes truncation.
-- End-of-playback next-episode prompt, per-profile local autoplay preference (default off), cancellable five-second countdown for consecutive episodes, and explicit confirmation across season boundaries. Missing/ambiguous/offline/virtual successors do not auto-play. A failed successor lookup offers retry and Browse series.
-- MediaSession transport integration, audio focus, screen wake only during playback, Back-to-dismiss controls, ordered session reports and per-episode local progress/completion updates. Hardware interaction remains to be verified.
-- Encrypted session storage backed by Android Keystore. HTTP clients and artwork transport reuse connections, reject redirects, and restrict media authorization to the configured origin.
-- Cached home metadata, bounded/paged library reads, cancellation/debounce, lazy artwork, and scoped request refresh while the Requests UI is resumed. No per-card detail fetch or focus-triggered row reload. Artwork uses image tags for cache invalidation, known-missing images cause no image request, and the compact series header requests a smaller image.
-- Node 24 Pi service with Seerr viewer authentication, catalog discovery/search, explicit season requests, owned-request status, Radarr/qBittorrent observation where configured, stage history, encrypted SQLite sessions and logout. Library readiness verifies provider identity under the viewer’s authorization; the actual selected source ID is retained into playback. Catalog acquisition controls wait for the detailed library check. Standard movie searches correlate Radarr commands with bounded Prowlarr query history; owned approved requests can trigger a scoped search again. Missing telemetry stays unknown. Last-confirmed transfer progress survives outages and service restarts with an explicit stale label.
-- Local Gitleaks pre-commit hook, Android/KMP build checks, service tests and native render-test source.
+- Kotlin Multiplatform shared domain/API code and a native Android TV launcher app using Compose for TV and Media3. Android phone and iOS applications are not implemented yet.
+- Direct Jellyfin viewer login, Home/library, resume, search, Jellyfin favorites as My List, movie detail, seasons and 40-item episode pages. Series paging retains loaded rows through errors and restores season/list/focus context across playback.
+- Direct Seerr viewer-cookie login through its Jellyfin authentication endpoint. Login and request reads verify the matching Jellyfin identity. Cookies are sent only to the configured Seerr base; Jellyfin tokens are not sent to Seerr. Redirects are disabled, and there is no global cookie jar or administrator-key impersonation.
+- Seerr discovery/search, detail, explicit season selection, request submission, owned-request status and 20-item request paging. Concurrent submissions are serialized and a lost acknowledgment is reconciled through existing Seerr request identity without automatically repeating the POST. Seerr remains authoritative for permissions/approval and durable duplicate policy.
+- Optional Seerr URL at initial connection plus an in-app Settings connection/reconnection form. Seerr failure does not block Jellyfin-only viewing; expiry clears the Seerr connection without replacing the Jellyfin token. An old encrypted session retains Jellyfin login but must connect Seerr once because obsolete service session fields are ignored.
+- Authorized library readiness checks in Kotlin: at most 40 name-discovered candidates, verified provider identity, fresh authorized item read and actual selected source. Wrong/conflicting providers, ambiguous/truncated candidates, absent sources and mismatched 4K editions stay unconfirmed. No reliance on Jellyfin's unsupported `AnyProviderIdEquals` parameter. Selected movie source identity is preserved and revalidated into playback negotiation.
+- Native Media3 direct/compatible playback plumbing, transport/seek/track controls, session start/progress/stop, resume, foreground MediaSession/audio focus and resource cleanup. Real-device compatibility and performance remain unverified.
+- Next-episode lookup uses two summaries and rejects gaps/identity conflicts. Continuation is offered at actual playback end. Autoplay is per-profile, off by default, cancellable for five seconds and requires confirmation across seasons. No invented 90% completion rule.
+- Keystore-encrypted sessions. Seerr passwords are never persisted. Client-local SQLite metadata caching replaces the old library JSON cache; per-profile autoplay remains separate from evictable metadata.
+- SQLite cache bounds: 64 entries, 2 MiB payload, 256 KiB per entry and 24-hour retention, plus SQLite overhead. Keys isolate origins/profiles; generation leases reject late writes after logout/purge. Refresh replaces snapshots, eviction is LRU, stale timestamps are retained, partial reads do not renew old Home snapshots, and cache failure does not block backend fetching. See [cache policy](PERFORMANCE.md#client-local-cache-policy).
+- Bounded Home memory (200 explicitly paged items, then search), one visible request page, summary-only caching, independent local/catalog search failures and resumed-screen request refresh every 30 seconds. Detail/source negotiation is not performed for every poster. Artwork has a separate 64 MiB disk cache, bounded memory, requested sizes and image-tag invalidation.
 
-## Run and install
+## Honest current limits
 
-The local debug APK is generated at `apps/tv/build/outputs/apk/debug/tv-debug.apk` and copied to `artifacts/downloads/finesse-tv-debug.apk`. The preview server exposes only that named APK at `/downloads/finesse-tv-debug.apk`. Build outputs are ignored by Git.
+- Movie tracking now reads configured Radarr queue/history and exact-hash qBittorrent observations: percentage, remaining bytes, speed, ETA and import evidence. Readiness still requires a fresh authorized Jellyfin source. Stale transfer values retain their original times and hide old rate/ETA. Prowlarr provenance comes from Radarr grab history; full per-query diagnostics and in-app quality/rejected-release recovery remain unfinished. Optional owner connections are encrypted and never bypass Seerr request permissions.
+- Series library identity does not establish readiness of every requested episode. Partial-series acquisition/progress and missing-season requests from an already-present series require more work. Native episode playback already uses Jellyfin episode identities.
+- My List is Jellyfin favorites, not cross-catalog bookmarks. Favorites beyond the initial page, wider catalog paging, durable local request-event history and preference synchronization remain outstanding.
+- Subtitle selection uses actual player tracks. Bazarr acquisition and authenticated external subtitle delivery are not implemented; the existing Pi subtitle automation has not been altered.
+- Settings now verifies optional Radarr/Prowlarr/qBittorrent connections and provides capability-based setup guidance. TV pairing, complete diagnostics/recovery, a user-specific setup guide, notifications, deeper offline reconciliation, production signing/distribution and physical-device/performance testing remain release work.
+- Fixture renders are separate from live evidence. The movie journey has been checked against a real acquisition through import and authorized Jellyfin readiness. Sonarr and subtitle acquisition are not delivered. One known issue remains: Seerr completed request status 5 renders as unknown in the first journey step, even though independent Jellyfin validation correctly establishes Ready.
 
-Install on a developer-enabled TV using `adb install -r <apk>`. Android 8/API 26 or newer is required by this alpha. The TV was not reachable over ADB during this session, so installation and physical remote/decoder testing have not been claimed.
+## Local build and install
 
-Connect using the client-reachable Jellyfin address and viewer credentials. Add the Finesse service address to enable catalog acquisition features. On this Pi the service runs on port 4180; a remote client must use the Pi address, not `127.0.0.1`. No endpoint credentials are embedded in the APK. HTTPS/VPN is required outside a trusted LAN; HTTP is unencrypted.
-
-Standard build with JDK 21 and Android SDK 35:
+JDK 21 and Android SDK Platform 35 / Build-Tools 35.0.0 are installed on the development PC. SDK path: `~/Android/Sdk`; ignored `local.properties` points there. No ARM/qemu build adapter is needed on this x86_64 host.
 
 ```sh
-./gradlew :shared:jvmTest :apps:tv:assembleDebug :apps:tv:lintDebug
-node --test services/finesse/tests/*.test.mjs
-./gradlew :apps:tv:testDebugUnitTest
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew :shared:jvmTest :apps:tv:testDebugUnitTest :apps:tv:assembleDebug :apps:tv:lintDebug
 ```
 
-Native screenshots use Robolectric/API 34 and real Compose layouts with fixture state; they are distinct from hardware playback/performance tests. `scripts/native-feedback.sh` builds/checks and copies the APK. Set `NATIVE_SCREENSHOTS=1` to include native render tests.
+The APK is `apps/tv/build/outputs/apk/debug/tv-debug.apk`; the feedback copy is `artifacts/downloads/finesse-tv-debug.apk`. `scripts/native-feedback.sh` builds/copies it; set `NATIVE_SCREENSHOTS=1` for native render tests and the generated report. The script no longer requires the superseded server's tests.
 
-On this ARM64 Pi, Google's Linux resource compiler is run through a local x86 build adapter. Pass `AAPT2_PATH` to the feedback script (or `-Pandroid.aapt2FromMavenOverride=...` to Gradle). For native rendering, this host also needs a compatible x86 JVM/runtime because Robolectric does not ship Linux ARM64 graphics binaries; `FINESSE_TEST_JAVA` selects that local test JVM. These development tools stay outside Git and are not packaged into the app. A regular x86 Linux CI runner uses the normal SDK/JVM.
+Install with the development machine's `~/Android/Sdk/platform-tools/adb`, after verifying the TV identity and authorization. No TV installation or hardware decoding test is established by a successful build. Use HTTPS/VPN outside a trusted LAN; HTTP credentials/cookies are unencrypted.
 
-## Verified in this workspace
+## Validation evidence
 
-- Debug APK assembly and signing verification passed.
-- Fifteen KMP tests passed, including bounded season episode queries, two-item successor reads, identity/order gaps, combined episodes and replay resume positions.
-- Twelve native Compose render/semantics/input tests passed (Robolectric API 34, 960×540). Coverage includes connection, Home, request recovery, stale transfer progress, season selection, retained episode-page failure, and next-episode/outage/negotiation-failure controls. D-pad activation exercises Play, Cancel, Retry and Browse series; focus and captures are reviewed in the feedback loop.
-- Android lint passed with no errors; dependency/update and platform-style warnings remain for release work.
-- Service ownership, conservative state derivation, duplicate prevention, encrypted persistence and logout fixture test passed.
-- The running service liveness endpoint responds; anonymous request access returns 401. No authenticated real-content acquisition/playback test or physical TV benchmark has been claimed.
+Current test result XML under `shared/build/test-results/jvmTest/` and `apps/tv/build/test-results/testDebugUnitTest/` is authoritative. Kotlin fixtures cover direct Seerr origin/cookie/identity handling, owned request pages, conservative status, bounded/reused title metadata, explicit season scope, duplicate/lost-ack reconciliation and authorized Jellyfin provider/source matching. SQLite tests cover replacement, empty refresh, profile/server isolation, late writers, retention and bounds. Compose tests exercise native layouts, focus/input and relevant failure states, including Settings at 720p and 1080p.
 
-## Outstanding work before a real release
+`npm run feedback` still validates the unchanged browser reference and regenerates `preview.html`. That is separate from native Android rendering. Screenshots must be opened and reviewed, not merely generated.
 
-- Validate installation, D-pad/focus/back behavior, playback, HDR/audio formats, codec selection, jank, input latency and networking on the actual TV.
-- Expand native coverage to the remaining screens and exercise actual TV D-pad/back, track dialogs and decoding. Fixture render/input tests do not validate a complete real-device playback session or autoplay timing across device lifecycle transitions.
-- Verify per-source Prowlarr telemetry against an authorized real search. Fixture coverage includes incomplete/failed/stale/overlapping queries and duplicate source definitions. Title-only queries and unmapped sources deliberately cannot establish no-results. Standard Radarr is not used to mutate 4K requests; 4K readiness requires matching UHD source metadata.
-- Complete Sonarr episode correlation, Bazarr subtitle acquisition, authenticated qBittorrent integration and permitted cause-specific recovery. Retry is scoped to failed Seerr requests; Search again validates ownership, approval, provider identity and absence of an existing file/transfer before issuing one movie search.
-- Add TV pairing, broader/synchronized preferences, Jellyfin Next Up-backed series resume recommendations, cross-catalog bookmarks, notifications and offline/reconnect polish. Current autoplay starts at the actual end; credits-marker-based early continuation and seamless missing-episode request linkage remain outstanding.
-- My List currently represents Jellyfin library favorites; missing catalog bookmarks are not yet implemented.
-- Native requests contain observed logical checkpoints; earlier checkpoints are not marked green merely by inference. Fixture/simulation controls remain confined to the browser prototype/tests.
-- Ship a production signing/update/distribution path and profile/release benchmarks before claiming production readiness or “most optimal” performance.
-
-GitHub CLI is installed but its API login is not established. Git SSH access is available using the user’s loaded agent; it does not require another OAuth login. Revalidate remote refs for push/CI status. See [session handoff](HANDOFF.md) for exact environment details and the unfinished, unconnected Sonarr adapter.
+Latest full validation passed 36 shared and 28 native tests, APK assembly and lint. A local Android TV API 31 emulator authenticated with Jellyfin/Seerr, searched real titles and played Sahara via verified DirectPlay; its original viewing state was restored. The user-authorized Steal This Film request completed Seerr -> Radarr -> Prowlarr-attributed grab -> qBittorrent -> import -> authorized Jellyfin readiness. Only that new movie's quality profile was changed to an existing SD profile; global defaults were untouched. The acquired documentary itself still needs playback/subtitle verification. No service was upgraded/restarted and no Pi build/deployment occurred. See [the handoff](HANDOFF.md) for exact identities, evidence, limitations and resumption steps.

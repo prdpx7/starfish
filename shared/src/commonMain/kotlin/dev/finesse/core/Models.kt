@@ -10,9 +10,15 @@ data class Session(
     val userId: String,
     val userName: String,
     val deviceId: String,
-    val serviceUrl: String? = null,
-    val serviceToken: String? = null,
-)
+    val seerrUrl: String? = null,
+    val seerrCookie: String? = null,
+    val seerrUserId: Int? = null,
+    val radarr: ApiConnection? = null,
+    val prowlarr: ApiConnection? = null,
+    val downloader: DownloadConnection? = null,
+) {
+    val seerrConnected: Boolean get() = seerrUrl != null && seerrCookie != null && seerrUserId != null
+}
 
 @Serializable
 data class UserData(
@@ -41,6 +47,7 @@ data class MediaItem(
     @SerialName("ParentBackdropItemId") val parentBackdropId: String? = null,
     @SerialName("ParentBackdropImageTags") val parentBackdropTags: List<String> = emptyList(),
     @SerialName("SeriesPrimaryImageTag") val seriesImageTag: String? = null,
+    @SerialName("ProviderIds") val providerIds: Map<String, String> = emptyMap(),
 ) {
     val title: String
         get() = seriesName ?: name

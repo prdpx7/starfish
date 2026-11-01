@@ -56,6 +56,44 @@ class TvScreensTest {
         compose.waitForIdle()
     }
 
+    @Test
+    fun tvInputOpensTheKeyboardOnlyAfterRemoteKeyRelease() {
+        var shows = 0
+        val keyboard = object : androidx.compose.ui.platform.SoftwareKeyboardController {
+            override fun show() { shows++ }
+            override fun hide() = Unit
+        }
+        render {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalSoftwareKeyboardController provides keyboard) {
+                Input("", {}, "Search", Modifier)
+            }
+        }
+        val input = compose.onNode(hasSetTextAction())
+        input.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        compose.mainClock.advanceTimeBy(100)
+        input.performKeyInput { keyDown(Key.DirectionCenter) }
+        compose.runOnIdle { Assert.assertEquals(0, shows) }
+        input.performKeyInput { keyUp(Key.DirectionCenter) }
+        compose.runOnIdle { Assert.assertEquals(1, shows) }
+    }
+
+    @Test
+    fun remoteCanLeaveATextFieldAndActivateTheFollowingResult() {
+        var opened = false
+        render {
+            androidx.compose.foundation.layout.Column {
+                Input("Arrival", {}, "Search", Modifier)
+                androidx.tv.material3.Button(onClick = { opened = true }) { androidx.tv.material3.Text("Result") }
+            }
+        }
+        val input = compose.onNode(hasSetTextAction())
+        input.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        compose.mainClock.advanceTimeBy(100)
+        input.performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithText("Result").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.runOnIdle { Assert.assertTrue(opened) }
+    }
+
     private fun press(text: String) {
         val node = compose.onNodeWithText(text)
         node.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
@@ -305,6 +343,22 @@ class TvScreensTest {
     }
 
     @Test
+    fun verifiedCatalogActionIsVisibleBeforeALongSynopsis() {
+        render {
+            CatalogDetail(
+                LibraryState(booting = false, catalogTitle = CatalogTitle(
+                    123, "The Last Orbit", "movie", overview = "A long synopsis. ".repeat(80),
+                    year = "2025", backdropPath = "/fixture-backdrop.jpg",
+                    availability = "available", jellyfinItemId = "verified-library-item",
+                )), model,
+            )
+        }
+        compose.onNodeWithText("Open in your library").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("Request movie").assertDoesNotExist()
+        capture("catalog-available-tv")
+    }
+
+    @Test
     fun catalogWaitsForIdentityVerificationBeforeShowingAnAcquisitionAction() {
         render {
             CatalogDetail(
@@ -360,26 +414,107 @@ class TvScreensTest {
     }
 
     @Test
-    fun confirmedEmptySearchOffersScopedRecovery() {
-        val request =
-            RequestStatus(
-                1,
-                123,
-                "movie",
-                "The Last Orbit",
-                stage = "not_found",
-                allowedActions = listOf("search"),
-                evidence =
-                    listOf(
-                        "The search completed and all 4 configured sources successfully returned zero hits."
-                    ),
-            )
+    fun realTransferKeepsRemainingBytesAndRateVisibleBeforeImport() {
+        val request = RequestStatus(33, 123, "movie", "Fixture documentary", stage = "downloading", percent = 50.0,
+            transfer = TransferDetails("a".repeat(40), "downloading", 1_800_000_000_000, 209_715_200, 104_857_600, 262_144, 400))
         render { RequestJourney(LibraryState(booting = false, request = request), model) }
-        compose.onNodeWithText("No torrent found yet").assertIsDisplayed()
-        compose.onNodeWithText("Search again").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("50% downloaded").assertIsDisplayed()
+        compose.onNodeWithText("100.0 MiB remaining of 200.0 MiB").assertIsDisplayed()
+        compose.onNodeWithText("256.0 KiB/s", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Play now", substring = true).assertDoesNotExist()
+        capture("request-downloading-tv")
+    }
+
+    @Test
+    fun staleTransferRetainsRemainingBytesButDoesNotPresentOldRateAsLive() {
+        val request = RequestStatus(33, 123, "movie", "Fixture documentary", stage = "downloading", percent = 50.0,
+            progressStale = true, transfer = TransferDetails("a".repeat(40), "downloading", 1_800_000_000_000, 209_715_200, 104_857_600, 262_144, 400))
+        render { RequestJourney(LibraryState(booting = false, request = request), model) }
+        compose.onNodeWithText("Last confirmed: 50% downloaded").assertIsDisplayed()
+        compose.onNodeWithText("100.0 MiB remaining of 200.0 MiB").assertIsDisplayed()
+        compose.onNodeWithText("256.0 KiB/s", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("ETA", substring = true).assertDoesNotExist()
+        capture("request-transfer-stale-tv")
+    }
+
+    @Test
+    fun downloaderSetupDoesNotBorrowProwlarrCredentialsAndCancelClosesTheForm() {
+        val session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device",
+            prowlarr = ApiConnection("https://prowlarr.invalid", "fixture-prowlarr-key"))
+        render { TrackingSettings(LibraryState(booting = false, session = session), model) }
+        press("Connect qBittorrent")
+        val fields = compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes()
+        Assert.assertEquals(3, fields.size)
+        fields.forEach { Assert.assertEquals("", it.config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text) }
+        compose.onNodeWithText("Verify and save qBittorrent").assertIsNotEnabled()
+        press("Cancel")
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+    }
+
+    @Test
+    fun seerrProcessingDoesNotInventDownloadProgressOrPrivilegedRecovery() {
+        val request = RequestStatus(1, 123, "movie", "The Last Orbit", stage = "acquiring",
+            evidence = listOf("Seerr reports processing. Transfer and import completion have not been observed."))
+        render { RequestJourney(LibraryState(booting = false, request = request), model) }
+        compose.onNodeWithText("Request in progress").assertIsDisplayed()
+        compose.onNodeWithText("Search again").assertDoesNotExist()
         compose.onNodeWithText("Check again").assertIsDisplayed()
         compose.onNodeWithText("Play now", substring = true).assertDoesNotExist()
-        capture("request-not-found-tv")
+        compose.onNodeWithText("% downloaded", substring = true).assertDoesNotExist()
+        capture("request-processing-tv")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun seerrSetupUsesAnExistingBackendAndNoApiKeysAt720p() {
+        val session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device")
+        render { FinesseContent(LibraryState(booting = false, session = session), model) }
+        press("Settings")
+        compose.onNodeWithText("Connect Seerr").assertIsDisplayed()
+        compose.onNodeWithText("Seerr URL").assertIsDisplayed()
+        compose.onNodeWithText("Jellyfin password").assertIsDisplayed()
+        compose.onNodeWithText("Connect using Jellyfin").assertIsNotEnabled()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(5)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("Clear metadata cache").assertIsDisplayed()
+        capture("settings-720p-tv")
+    }
+
+    @Test
+    @Config(qualifiers = "w1920dp-h1080dp-land-mdpi")
+    fun connectedSettingsKeepCachePurgeAndUserChoicesSeparateAt1080p() {
+        val session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device",
+            seerrUrl = "https://requests.invalid", seerrCookie = "connect.sid=fixture", seerrUserId = 7)
+        render { FinesseContent(LibraryState(booting = false, session = session), model) }
+        press("Settings")
+        compose.onNodeWithText("Seerr connected").assertIsDisplayed()
+        compose.onNodeWithText("Change Seerr connection").assertIsDisplayed()
+        compose.onNodeWithText("Clear metadata cache").assertIsDisplayed()
+        compose.onNodeWithText("Autoplay next episode: Off").assertIsDisplayed()
+        capture("settings-1080p-tv")
+    }
+
+    @Test
+    fun seerrOutageKeepsAuthorizedLocalSearchUsable() {
+        val session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device",
+            seerrUrl = "https://requests.invalid", seerrCookie = "connect.sid=fixture", seerrUserId = 7)
+        render { FinesseContent(LibraryState(booting = false, session = session, query = "Orbit",
+            search = listOf(MediaItem("local", "The Last Orbit")), catalogError = "Seerr is unavailable."), model) }
+        press("Discover")
+        compose.onNodeWithText("The Last Orbit").assertIsDisplayed()
+        compose.onNodeWithText("Seerr is unavailable.").assertIsDisplayed()
+        compose.onNodeWithText("Retry discovery").assertIsDisplayed()
+        compose.onNodeWithText("No matches. Try a different title.").assertDoesNotExist()
+        capture("discovery-partial-tv")
+    }
+
+    @Test
+    fun existingCatalogRequestDoesNotOfferDuplicateAcquisition() {
+        render { CatalogDetail(LibraryState(booting = false,
+            catalogTitle = CatalogTitle(123, "The Last Orbit", "movie", availability = "requested", requestId = 9)), model) }
+        compose.onNodeWithText("Request movie").assertDoesNotExist()
+        compose.onNodeWithText("View journey").assertIsDisplayed()
+        capture("catalog-requested-tv")
     }
 
     @Test

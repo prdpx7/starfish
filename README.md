@@ -4,7 +4,7 @@ A single home for discovering, requesting and watching your own media. Intended 
 
 ## Android TV alpha
 
-The first native app is Kotlin Multiplatform + Compose for TV + Media3. See [implementation status and build/install instructions](docs/IMPLEMENTATION_STATUS.md) and the [Pi service guide](services/finesse/README.md). The APK is a development build; hardware playback/performance validation remains required.
+The first native app is Kotlin Multiplatform + Compose for TV + Media3. Finesse is the client; the existing Pi services are the backend. Use bounded local SQLite state, not another Finesse server. See [client-only architecture and migration boundaries](docs/CLIENT_ARCHITECTURE.md) and [implementation status and build/install instructions](docs/IMPLEMENTATION_STATUS.md). The APK is a development build; hardware playback/performance validation remains required.
 
 ## Try the mock
 
@@ -55,7 +55,7 @@ npm run feedback:watch    # rerun automatically after source/artwork/test change
 
 The watcher writes `artifacts/feedback.json` and `artifacts/review.html`, retaining the prior screenshots in `artifacts/previous/`. While the preview server is running, open `/review` to inspect the report. Screenshots cover desktop, phone, TV, requests, and failure details. Tests cover five viewport widths (320–1920px), runtime errors, image loading, navigation, request outcomes, retries, import gating, player resume and episode changes. Automation detects functional/layout failures; visual quality still requires screenshot inspection. The current redesign has been visually inspected and corrected.
 
-The browser Requests interface uses simulated evidence, speeds, counts, timestamps and recovery actions. `deriveAcquisition` is its fixture normalization function. The native TV app uses the separate authenticated Pi service, whose live observation and recovery boundaries are documented in [implementation status](docs/IMPLEMENTATION_STATUS.md).
+The browser Requests interface uses simulated evidence, speeds, counts, timestamps and recovery actions. `deriveAcquisition` is its fixture normalization function. The native TV app now accesses Jellyfin and Seerr directly. Its bounded SQLite metadata cache, encrypted viewer sessions and honest request-status boundaries are documented in [implementation status](docs/IMPLEMENTATION_STATUS.md). Detailed direct arr/downloader integration and configurable service-specific auth are still outstanding; the superseded Node service is not required.
 
 ## Validation and upstream sources
 

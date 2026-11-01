@@ -2,12 +2,16 @@ package dev.finesse.tv
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -45,19 +49,20 @@ private fun statusColor(stage: String) =
     }
 
 @Composable
-fun DiscoverScreen(state: LibraryState, model: LibraryModel) {
-    LaunchedEffect(state.session?.serviceUrl) {
-        if (state.session?.serviceUrl != null) model.discover(state.query)
+fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> Unit = {}) {
+    LaunchedEffect(state.session?.seerrConnected) {
+        if (state.session?.seerrConnected == true) model.discover(state.query)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Input(state.query, model::discover, "Find your next watch", Modifier.fillMaxWidth())
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Input(state.query, { model.discover(it) }, "Find your next watch", Modifier.fillMaxWidth())
         if (state.searching) Text("Searching…", color = Secondary)
-        if (state.session?.serviceUrl == null) {
+        if (state.session?.seerrConnected != true) {
             Text(
-                "Searching your Jellyfin library. Connect the Finesse service at sign-in to discover and request missing titles.",
+                "Search your Jellyfin library here. Connect Seerr in Settings to discover and request missing titles.",
                 color = Secondary,
                 fontSize = 16.sp,
             )
+            Button(onClick = onSettings) { Text("Connect Seerr in Settings") }
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(8.dp),
@@ -67,11 +72,30 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel) {
                 }
             }
         } else {
+            if (state.query.isNotBlank()) {
+                Text("In your library", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                if (state.librarySearchError != null) {
+                    Text(state.librarySearchError, color = Color(0xFFF2A3A3), fontSize = 18.sp)
+                    Button(onClick = { model.search(state.query) }) { Text("Retry library search") }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(8.dp)) {
+                    items(state.search, key = { it.id }) { item -> Button(onClick = { model.select(item) }) { Text(item.name) } }
+                }
+                Text("From Seerr", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (state.catalogCachedAt != null) Text("Saved results · checked ${metadataTime(state.catalogCachedAt)}", color = Secondary, fontSize = 16.sp)
+            if (state.catalogError != null) {
+                Text(state.catalogError, color = Color(0xFFF2A3A3), fontSize = 18.sp)
+                Button(onClick = { model.discover(state.query, force = true) }, enabled = !state.searching) { Text("Retry discovery") }
+            }
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
                 contentPadding = PaddingValues(8.dp),
             ) {
-                items(state.catalog, key = { "${it.type}:${it.id}" }) { item ->
+                items(state.catalog.filterNot { title -> state.search.any { local ->
+                    local.type == (if (title.type == "tv") "Series" else "Movie") &&
+                        local.providerIds.any { it.key.equals("Tmdb", true) && it.value == title.id.toString() }
+                } }, key = { "${it.type}:${it.id}" }) { item ->
                     Column(
                         Modifier.width(190.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -102,14 +126,14 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            "${item.year} · ${if (item.type == "tv") "Series" else "Movie"}",
+                            listOf(item.year, if (item.type == "tv") "Series" else "Movie").filter { it.isNotBlank() }.joinToString(" · "),
                             color = Secondary,
                             fontSize = 15.sp,
                         )
                     }
                 }
             }
-            if (!state.searching && state.catalog.isEmpty())
+            if (!state.searching && state.catalog.isEmpty() && state.catalogError == null)
                 Text("No matches. Try a different title.", color = Secondary)
         }
     }
@@ -119,13 +143,17 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel) {
 fun CatalogDetail(state: LibraryState, model: LibraryModel) {
     val title = state.catalogTitle!!
     var selectedSeasons by remember(title.id) { mutableStateOf(emptySet<Int>()) }
+    val backFocus = remember { FocusRequester() }
     BackHandler { model.selectCatalog(null) }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 48.dp),
         contentPadding = PaddingValues(vertical = 32.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        item { Button(onClick = { model.selectCatalog(null) }) { Text("← Back") } }
+        item {
+            Button(onClick = { model.selectCatalog(null) }, modifier = Modifier.focusRequester(backFocus)) { Text("← Back") }
+            LaunchedEffect(title.id) { backFocus.requestFocus() }
+        }
         if (title.backdropPath != null)
             item {
                 AsyncImage(
@@ -138,12 +166,11 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
         item { Text(title.name, fontSize = 38.sp, fontWeight = FontWeight.Bold) }
         item {
             Text(
-                "${title.year} · ${if (title.type == "tv") "Series" else "Movie"}",
+                listOf(title.year, if (title.type == "tv") "Series" else "Movie").filter { it.isNotBlank() }.joinToString(" · "),
                 color = Secondary,
                 fontSize = 18.sp,
             )
         }
-        item { Text(title.overview, color = Secondary, fontSize = 20.sp, lineHeight = 29.sp) }
         if (state.error != null)
             item { Text(state.error!!, color = Color(0xFFF2A3A3), fontSize = 18.sp) }
         if (title.availability == "checking" || title.availability == "unconfirmed") {
@@ -166,7 +193,13 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
             item {
                 Button(onClick = { model.openAvailable(title) }) { Text("Open in your library") }
             }
-        else {
+        else if (title.availability == "requested") {
+            item { Text("An existing request is being handled. A playable copy has not been confirmed in your library.", color = Secondary, fontSize = 20.sp) }
+            title.requestId?.let { id ->
+                item { Button(onClick = { model.openCatalogRequest(id) }, enabled = !state.busy) { Text("View journey") } }
+            }
+            item { Button(onClick = { model.selectCatalog(title) }) { Text("Check library again") } }
+        } else {
             if (title.type == "tv") {
                 item {
                     Text(
@@ -213,32 +246,36 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
                 )
             }
         }
+        if (title.overview.isNotBlank()) item { Text(title.overview, color = Secondary, fontSize = 20.sp, lineHeight = 29.sp) }
     }
 }
 
 @Composable
-private fun RequestUpdates(model: LibraryModel) {
+private fun RequestUpdates(model: LibraryModel, request: RequestStatus? = null) {
     val lifecycle = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycle) {
+    val latest by rememberUpdatedState(request)
+    LaunchedEffect(lifecycle, request?.id) {
         lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                model.loadRequests(force = true)
-                delay(10_000)
+                val selected = latest
+                if (selected == null) model.loadRequests(force = true) else model.selectRequest(selected)
+                delay(if (selected == null) 30_000 else 10_000)
             }
         }
     }
 }
 
 @Composable
-fun RequestsScreen(state: LibraryState, model: LibraryModel) {
-    if (state.session?.serviceUrl == null) {
+fun RequestsScreen(state: LibraryState, model: LibraryModel, onSettings: () -> Unit = {}) {
+    if (state.session?.seerrConnected != true) {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("Your next watch", fontSize = 32.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Add your Finesse service address when connecting your library to discover titles, request them through Seerr and follow their journey.",
+                "Connect your existing Seerr account to discover titles, request them and check their status. Your Jellyfin library works independently.",
                 color = Secondary,
                 fontSize = 20.sp,
             )
+            Button(onClick = onSettings) { Text("Connect Seerr in Settings") }
         }
         return
     }
@@ -248,6 +285,11 @@ fun RequestsScreen(state: LibraryState, model: LibraryModel) {
         contentPadding = PaddingValues(8.dp),
     ) {
         item { Text("Good things are coming.", fontSize = 32.sp, fontWeight = FontWeight.Bold) }
+        if (state.requestsCachedAt != null) item { Text("Saved requests · checked ${metadataTime(state.requestsCachedAt)}", color = Secondary, fontSize = 16.sp) }
+        if (state.requestsError != null) item {
+            Text(state.requestsError, color = Color(0xFFF2A3A3), fontSize = 18.sp)
+            Button(onClick = { model.loadRequests(force = true) }, enabled = !state.requestsLoading) { Text("Retry requests") }
+        }
         if (state.requestsLoading && state.requests.isEmpty())
             item { Text("Checking your requests…", color = Secondary) }
         items(state.requests, key = { it.id }) { request ->
@@ -264,7 +306,13 @@ fun RequestsScreen(state: LibraryState, model: LibraryModel) {
                 }
             }
         }
-        if (!state.requestsLoading && state.requests.isEmpty())
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (state.requestsStart > 0) Button(onClick = { model.loadRequests(force = true, start = maxOf(0, state.requestsStart - 20)) }, enabled = !state.requestsLoading) { Text("Newer requests") }
+                state.requestsNextStart?.let { next -> Button(onClick = { model.loadRequests(force = true, start = next) }, enabled = !state.requestsLoading) { Text("Older requests") } }
+            }
+        }
+        if (!state.requestsLoading && state.requests.isEmpty() && state.requestsError == null)
             item {
                 Text(
                     "Your requests will appear here. Find something new in Discover.",
@@ -277,30 +325,52 @@ fun RequestsScreen(state: LibraryState, model: LibraryModel) {
 
 @Composable
 private fun TransferProgress(request: RequestStatus) {
-    val percent = request.percent?.takeIf { it.isFinite() }?.coerceIn(0.0, 100.0) ?: return
+    val percent = request.percent?.takeIf { it.isFinite() }?.coerceIn(0.0, 100.0)
+    val transfer = request.transfer
+    if (percent == null && transfer == null) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
+        if (percent != null) Text(
             if (request.progressStale) "Last confirmed: ${percent.toInt()}% downloaded"
             else "${percent.toInt()}% downloaded",
             color = Secondary,
             fontSize = 16.sp,
         )
-        Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0xFF3D3D3D))) {
+        if (percent != null) Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0xFF3D3D3D))) {
             Box(
                 Modifier.fillMaxWidth((percent / 100).toFloat())
                     .height(4.dp)
                     .background(Color(0xFFE33342))
             )
         }
+        transfer?.let {
+            val remaining = it.remainingBytes?.let(::transferBytes)
+            val total = it.totalBytes?.let(::transferBytes)
+            if (remaining != null) Text("$remaining remaining${total?.let { size -> " of $size" }.orEmpty()}", color = Secondary, fontSize = 18.sp)
+            if (!request.progressStale) {
+                val speed = it.bytesPerSecond?.let { value -> "${transferBytes(value)}/s" }
+                val eta = it.etaSeconds?.let { value -> if (value < 60) "$value s" else if (value < 3600) "${value / 60} min" else "${value / 3600} h ${(value % 3600) / 60} min" }
+                val detail = listOfNotNull(speed, eta?.let { value -> "ETA $value · qBittorrent estimate" }).joinToString(" · ")
+                if (detail.isNotBlank()) Text(detail, color = Secondary, fontSize = 16.sp)
+            }
+            Text("${if (request.progressStale) "Last checked" else "Checked"} ${metadataTime(it.checkedAt)}", color = Secondary, fontSize = 14.sp)
+        }
         if (request.progressStale && request.progressUpdatedAt != null)
             Text("Observed ${request.progressUpdatedAt}", color = Secondary, fontSize = 15.sp)
     }
 }
 
+private fun transferBytes(value: Long): String = when {
+    value >= (1L shl 30) -> "%.1f GiB".format(java.util.Locale.ROOT, value.toDouble() / (1L shl 30))
+    value >= (1L shl 20) -> "%.1f MiB".format(java.util.Locale.ROOT, value.toDouble() / (1L shl 20))
+    value >= (1L shl 10) -> "%.1f KiB".format(java.util.Locale.ROOT, value.toDouble() / (1L shl 10))
+    else -> "$value B"
+}
+
 @Composable
-fun RequestJourney(state: LibraryState, model: LibraryModel) {
+fun RequestJourney(state: LibraryState, model: LibraryModel, onSettings: () -> Unit = {}) {
     val request = state.request!!
-    RequestUpdates(model)
+    val backFocus = remember { FocusRequester() }
+    RequestUpdates(model, request)
     BackHandler { model.selectRequest(null) }
     val current =
         when (request.stage) {
@@ -337,10 +407,16 @@ fun RequestJourney(state: LibraryState, model: LibraryModel) {
         contentPadding = PaddingValues(vertical = 32.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        item { Button(onClick = { model.selectRequest(null) }) { Text("← Back to requests") } }
-        item { Text(request.title, fontSize = 36.sp, fontWeight = FontWeight.Bold) }
         item {
-            Text(requestLabel(request.stage), fontSize = 25.sp, color = statusColor(request.stage))
+            Button(onClick = { model.selectRequest(null) }, modifier = Modifier.focusRequester(backFocus)) { Text("← Back to requests") }
+            LaunchedEffect(request.id) { backFocus.requestFocus() }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(request.title, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                Text(requestLabel(request.stage), fontSize = 25.sp, color = statusColor(request.stage))
+                if (request.percent != null || request.transfer != null) TransferProgress(request)
+            }
         }
         item {
             Text(
@@ -362,41 +438,36 @@ fun RequestJourney(state: LibraryState, model: LibraryModel) {
                     Button(onClick = { model.playRequest(request) }, enabled = !state.busy) {
                         Text(if (state.busy) "Preparing playback…" else "▶ Play now")
                     }
-                if ("search" in request.allowedActions)
-                    Button(onClick = { model.searchRequest(request) }, enabled = !state.busy) {
-                        Text(if (state.busy) "Starting search…" else "Search again")
-                    }
-                if ("retry" in request.allowedActions)
-                    Button(onClick = { model.retryRequest(request) }, enabled = !state.busy) {
-                        Text(if (state.busy) "Retrying…" else "Retry request")
-                    }
                 Button(
-                    onClick = { model.loadRequests(force = true) },
-                    enabled = !state.requestsLoading,
+                    onClick = { model.selectRequest(request) },
+                    enabled = !state.busy,
                 ) {
-                    Text(if (state.requestsLoading) "Checking…" else "Check again")
+                    Text("Check again")
                 }
             }
         }
         if (request.is4k) item { Text("4K request", color = Secondary, fontSize = 18.sp) }
-        if (request.percent != null) item { TransferProgress(request) }
+        if (request.steps.any { it.status == "not_configured" }) item {
+            Button(onClick = onSettings) { Text("Setup and connection help") }
+        }
         items(steps.size) { index ->
-            val label =
-                if (index == 0) "Request saved"
-                else if (request.stage == "ready" && index == 5) "Library confirmed"
-                else if (current == index) "Current" else "Not observed"
-            Text(
-                "${index + 1}   ${steps[index]}\n     $label",
-                color = if (current == index) Color.White else Secondary,
-                fontSize = 20.sp,
-                lineHeight = 30.sp,
-            )
+            val observation = request.steps.getOrNull(index)
+            val label = observation?.let {
+                when (it.status) { "done" -> "Confirmed"; "active" -> "Current"; "unavailable" -> "Could not check"; "not_configured" -> "Not connected"; else -> "Waiting" }
+            } ?: if (index == 0) "Request saved" else if (request.stage == "ready" && index == 5) "Library confirmed" else if (current == index) "Current" else "Not observed"
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${index + 1}   ${steps[index]} · $label",
+                    color = if (observation?.status == "active" || current == index) Color.White else Secondary,
+                    fontSize = 20.sp, lineHeight = 30.sp)
+                observation?.let { Text(it.detail, color = Secondary, fontSize = 17.sp, lineHeight = 25.sp) }
+                observation?.checkedAt?.let { Text("Checked ${metadataTime(it)}", color = Secondary, fontSize = 14.sp) }
+            }
         }
         item { Text("What happened", fontSize = 24.sp, fontWeight = FontWeight.SemiBold) }
         items(request.evidence) {
             Text(it, color = Secondary, fontSize = 19.sp, lineHeight = 28.sp)
         }
-        item { Text("Observed ${request.updatedAt}", color = Secondary, fontSize = 15.sp) }
+        if (request.updatedAt.isNotBlank()) item { Text("Seerr updated ${request.updatedAt}", color = Secondary, fontSize = 15.sp) }
         if (request.history.isNotEmpty())
             item { Text("Request history", fontSize = 24.sp, fontWeight = FontWeight.SemiBold) }
         items(request.history) {

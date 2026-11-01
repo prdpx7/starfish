@@ -5,7 +5,8 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
-import dev.finesse.core.FinesseService
+import dev.finesse.core.Seerr
+import dev.finesse.core.LibraryAvailability
 import dev.finesse.core.Jellyfin
 import dev.finesse.core.finesseDefaults
 import io.ktor.client.HttpClient
@@ -24,7 +25,11 @@ class FinesseApplication : Application(), ImageLoaderFactory {
     }
     val jellyfin by lazy { Jellyfin(client) }
     val profile by lazy { deviceProfile() }
-    val service by lazy { FinesseService(client) }
+    val seerr by lazy { Seerr(client) }
+    val availability by lazy { LibraryAvailability(client) }
+    val backends by lazy { dev.finesse.core.BackendClients(client) }
+    val tracking by lazy { dev.finesse.core.RequestTracking(backends) }
+    internal val metadata by lazy { MetadataCache(this) }
 
     override fun newImageLoader() =
         ImageLoader.Builder(this)

@@ -3,12 +3,9 @@ package dev.finesse.core
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.body
-import io.ktor.client.plugins.HttpResponseValidator
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.*
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.SerialName
@@ -24,25 +21,6 @@ val FinesseJson = Json {
 fun HttpClientConfig<*>.finesseDefaults() {
     expectSuccess = true
     followRedirects = false
-    HttpResponseValidator {
-        handleResponseExceptionWithRequest { cause, request ->
-            val response = (cause as? ResponseException)?.response
-            if (response != null && request.url.encodedPath.startsWith("/v1/")) {
-                val body = response.bodyAsText()
-                val error =
-                    if (body.length < 4096)
-                        runCatching {
-                                FinesseJson.parseToJsonElement(body)
-                                    .jsonObject["error"]
-                                    ?.jsonPrimitive
-                                    ?.content
-                            }
-                            .getOrNull()
-                    else null
-                if (error != null && error.length < 300) throw IllegalStateException(error)
-            }
-        }
-    }
     install(ContentNegotiation) { json(FinesseJson) }
     install(HttpTimeout) {
         connectTimeoutMillis = 5_000
@@ -140,7 +118,7 @@ class Jellyfin(private val client: HttpClient) {
                 parameter("IncludeItemTypes", "Movie,Series")
                 parameter("SearchTerm", query)
                 parameter("Limit", 40)
-                parameter("Fields", "Overview")
+                parameter("Fields", "Overview,ProviderIds")
             }
             .body()
 

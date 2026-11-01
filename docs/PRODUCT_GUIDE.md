@@ -10,6 +10,8 @@ The user's stated references are Netflix's familiar viewing experience and the c
 
 **Delivery order: Android TV first, using Kotlin Multiplatform for shared logic.** Phone and iOS follow after a usable TV release. The TV app must work with a remote throughout; the shared-code strategy must not dilute that requirement.
 
+**Architecture decision:** Finesse is the client, not another backend. Integrate the existing Pi services directly from Kotlin and use bounded client-local SQLite state. All development/builds stay on the current development machine. See [client-only architecture](CLIENT_ARCHITECTURE.md), which supersedes the earlier separate-service plan.
+
 The promise is: **Choose a story. We handle the journey. You stay in Finesse.**
 
 This promise includes discovery, library browsing, requests, meaningful progress, playback, subtitles, resume, next episode and ordinary recovery. The product must make failures understandable without making every viewer understand the server stack.
@@ -37,7 +39,7 @@ This promise includes discovery, library browsing, requests, meaningful progress
 
 **Restricted profile (planned):** respects the user's existing Jellyfin/media restrictions and request permissions. No restricted title may leak through search results, artwork, notifications or request histories. Profile identity must map to real authorization, not just a different avatar.
 
-A single household does not justify using an administrator identity for every action. Permission enforcement belongs on the backend as well as in the UI.
+A single household does not justify using an administrator identity for every action. Existing service authorization remains authoritative; client controls and caches must preserve those boundaries.
 
 ## 4. Terminology
 
@@ -64,13 +66,13 @@ Use correct service names in setup and diagnostics: Jellyfin, Jellyseerr/Seerr, 
 - Prowlarr supplies configured indexer access. The library manager evaluates release acceptability.
 - qBittorrent transfers the selected download onto the Pi.
 - Bazarr handles subtitle acquisition where configured. Jellyfin must then expose a usable subtitle track to playback.
-- Finesse owns the unified experience, correlation, normalized status, cross-catalog bookmarks, preferences and delivery of understandable updates.
+- The Finesse client owns the unified experience, correlation, normalized presentation, local bookmarks/preferences and understandable updates. Local SQLite is not a replacement backend, and optional cross-device features must use verified existing capabilities.
 
 Finesse must not independently create the same media request in Seerr, Radarr and qBittorrent. Submitting once and observing the resulting workflow avoids duplicate downloads and inconsistent permissions.
 
 ## 6. Scope and implementation truth
 
-**Present now:** browser reference plus an Android TV alpha, shared KMP code and Pi service. See [implementation status](IMPLEMENTATION_STATUS.md) for built features, build instructions and unverified/device-dependent behavior. Some native paths use real service contracts, but successful fixture tests do not prove end-to-end compatibility with every installed service.
+**Present now:** browser reference plus an Android TV alpha, shared KMP code and a superseded experimental Node service. The TV app now accesses Jellyfin and Seerr directly and uses bounded client-local SQLite metadata caching; the experimental service is not required. Additional service-specific authentication/configuration and direct arr/downloader progress remain outstanding. See [implementation status](IMPLEMENTATION_STATUS.md) for built features, build instructions and unverified/device-dependent behavior. Some native paths use real service contracts, but successful fixture tests do not prove end-to-end compatibility with every installed service.
 
 The browser's titles, recommendations, diagnostic scenarios and hero ranking remain fixtures. They must never silently replace real failures in the native app. Production still needs physical-device validation, complete acquisition/subtitle/recovery coverage, pairing, notifications and distribution work.
 

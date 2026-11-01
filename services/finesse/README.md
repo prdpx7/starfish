@@ -1,4 +1,6 @@
-# Finesse Pi service
+# Superseded experimental Finesse Pi service
+
+The user selected a client-only architecture: native Kotlin clients with local SQLite state, integrating the existing Pi media services. **Do not extend, deploy or require this extra service.** Preserve useful fixtures/evidence while migrating the current client dependencies to direct APIs. The implementation below is historical; see [client-only architecture](../../docs/CLIENT_ARCHITECTURE.md).
 
 Node 24+; no third-party runtime packages. The service authenticates to Jellyfin and Seerr as the actual viewer, keeps Seerr's cookie on the Pi, and returns an opaque Finesse session token. SQLite stores encrypted session payloads and request-stage history. The encryption key and database live under `~/.local/share/finesse-service` by default; keep that directory private and back it up together if retaining sessions matters.
 

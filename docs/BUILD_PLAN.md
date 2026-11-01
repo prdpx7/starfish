@@ -2,6 +2,12 @@
 
 Canonical implementation sequence. The user asked for the interface/mock first, then the real app and integrations. Do not skip native playback validation just because the mock looks finished. Read [product principles](PRODUCT_GUIDE.md), [UI specification](UI_SPEC.md) and [flows/states](FLOWS_AND_STATES.md).
 
+## Current architecture override
+
+The user's [client-only architecture decision](CLIENT_ARCHITECTURE.md) supersedes the separate Finesse service and server-route proposals below. The Pi's existing Jellyfin/Seerr/arr services are the backend. Implement direct integrations in Kotlin and bounded client SQLite state. All edits, builds, tests and artifact generation happen on the development machine, not the Pi. Server-specific phases and routes below are historical planning, not authorization to add a Finesse backend.
+
+Current slice: direct viewer-scoped Seerr integration replaced `FinesseService`; bounded SQLite metadata caching is implemented. See [implementation status](IMPLEMENTATION_STATUS.md) for verified tests and outstanding live-device evidence. Next: Android TV virtual-device validation on the development PC, then small direct arr/downloader clients with configurable encrypted service-specific authentication, without bypassing Seerr request policy.
+
 ## 1. Current repository map
 
 | Path | Responsibility | Agent instruction |
@@ -50,11 +56,11 @@ These names are implementation references, not required architecture for native 
 - Android TV ships first with Compose for TV and Media3. Kotlin Multiplatform shares domain models, repositories, networking, acquisition normalization and platform-neutral tests. See [TV-first decision](TV_FIRST.md).
 - Android phone and iOS follow the TV release. They consume the KMP shared module. Mobile UI sharing with Compose Multiplatform is evaluated later; iOS playback remains a platform adapter.
 - Player candidates: Android Media3 and iOS AVPlayer. Prove required codec/container/subtitle coverage first; use an alternate player engine only after an explicit capability comparison.
-- Finesse service on Pi: small TypeScript service with SQLite on NVMe, migrations, backup and adapter boundaries.
-- Existing services remain authoritative in their areas. Native clients stream through negotiated Jellyfin URLs using user-scoped access. Broad service keys never ship to clients.
+- No separate Finesse backend. Kotlin clients integrate directly with the existing Pi service APIs. Client-local SQLite holds bounded metadata/cache and suitable personal state, with migration and eviction policies; secure storage holds credentials.
+- Existing services remain authoritative in their areas. Native clients stream through negotiated Jellyfin URLs using user-scoped access. No service secrets are embedded in the APK. User-configured service auth belongs in encrypted, profile-scoped platform storage, not the SQLite metadata cache.
 - Metadata/artwork caching, notifications and optional remote access may involve external providers/platform infrastructure. “Backend on Pi” does not mean internet catalog/push services are magically offline.
 
-Android TV, shared KMP and Pi service modules now exist. Read [implementation status](IMPLEMENTATION_STATUS.md) for verified boundaries. Intended layout:
+Android TV and shared KMP modules exist, alongside a superseded experimental service. Read [implementation status](IMPLEMENTATION_STATUS.md) for verified boundaries. The service paths in this earlier layout are historical, not the target architecture:
 
 ```text
 apps/tv/                  Implemented alpha: Compose for TV and Media3
@@ -174,7 +180,7 @@ Exit: daily viewing and supported recovery remain inside Finesse; unavailable or
 
 Exit: installable tested clients with documented compatibility, recovery and migration behavior. A mock screenshot, browser APK wrapper or successful compile alone does not satisfy this gate.
 
-## 4. Backend contract outline — planned
+## 4. Superseded Finesse backend contract outline — historical only
 
 | Contract | Required meaning |
 |---|---|

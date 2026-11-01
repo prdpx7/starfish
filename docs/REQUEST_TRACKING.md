@@ -36,9 +36,11 @@ This delivery implements the visual workflow, state model, sample evidence, loca
 
 Live integration next needs versioned adapters, per-user permission enforcement, server-owned credentials, persistent request/provider/hash mapping, webhook/poll reconciliation and actual error messages. Retry must issue a permitted command for the failed stage and then wait for a fresh observation; it must not simply declare success. Request cancellation and destructive file deletion are not exposed by this mock.
 
-## Native and Pi implementation
+## Current direct client and historical extra-service evidence
 
-The Android TV app and Pi service now have live authenticated discovery, explicit-scope Seerr requests, owned-request observations and scoped recovery. `services/finesse/acquisition.mjs` classifies search and transfer evidence; `server.mjs` performs bounded service reads and validates mutations. The browser scenario controls remain fixtures and never drive those service commands.
+The Android TV app now uses direct Kotlin Jellyfin/Seerr clients and local SQLite metadata caching. Seerr's request/approval/availability is not a verified download percentage or release-search outcome. Direct arr/downloader observations and configurable service-specific auth remain outstanding. No extra Finesse server is required. See [client architecture](CLIENT_ARCHITECTURE.md).
+
+The following describes the superseded Node experiment, retained as evidence rather than current native behavior: the Android TV app and Pi service previously provided authenticated discovery, explicit-scope Seerr requests, owned-request observations and scoped recovery. `services/finesse/acquisition.mjs` classifies search and transfer evidence; `server.mjs` performs bounded service reads and validates mutations. The browser scenario controls remain fixtures and never drive those service commands.
 
 A standard movie search must match Radarr's `MoviesSearch.body.movieIds` to the request's verified TMDB identity. A recent completed command is correlated to Prowlarr `indexerQuery` history by provider ID and its time window. All automatic-search sources must be mapped, covered and successful with known result counts before zero hits becomes `not_found`. Duplicate Radarr entries for one Prowlarr source count once. Missing pages, stale commands, overlapping windows, title-only queries and unmapped sources remain unconfirmed. Returned hits alone do not prove quality rejection or download selection.
 

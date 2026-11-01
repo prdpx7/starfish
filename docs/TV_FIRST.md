@@ -2,7 +2,9 @@
 
 Decision: 2026-11-01. The first outcome is an installable Android TV app. Mobile clients follow; their scaffolding must not delay usable TV playback.
 
-Use KMP common code for typed catalog/episode identities, API contracts, repository logic, request normalization, caching policy and tests. Keep Android classes, Compose TV focus, Media3, secure storage and lifecycle behavior in platform code. Reuse a long-lived HTTP client and structured coroutine scopes; do not create clients per card or request. Prefer explicit constructor dependencies over a dependency injection framework until complexity justifies one.
+Finesse is the client. The Pi's existing Jellyfin/Seerr/arr services are the backend; do not introduce a separate Finesse server. See [client-only architecture](CLIENT_ARCHITECTURE.md) for migration boundaries, direct integration and local SQLite caching. All source/build/test work stays on the development machine; only existing-service network calls go to `192.168.1.20`.
+
+Use KMP common code for typed catalog/episode identities, direct service API contracts, repository logic, request normalization, caching policy and tests. Keep Android classes, Compose TV focus, Media3, secure storage and lifecycle behavior in platform code. Reuse a long-lived HTTP client and structured coroutine scopes; do not create clients per card or request. Prefer explicit constructor dependencies over a dependency injection framework until complexity justifies one.
 
 TV UI uses Compose for TV components and remote-aware navigation. Android playback starts with Media3; negotiate device capabilities with Jellyfin instead of assuming support. Shared code exposes playback intent/descriptor and session facts, not a fake cross-platform player that hides platform errors. KMP does not imply that every screen or media engine must be shared.
 

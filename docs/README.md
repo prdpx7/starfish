@@ -29,6 +29,7 @@ These four documents specify what to build. Current screenshots demonstrate an i
 
 ## Delivery decisions
 
+- [Client-only architecture and migration boundaries](CLIENT_ARCHITECTURE.md): latest user decision; no separate Finesse backend, local SQLite/cache, development machine versus Pi network boundary.
 - [Android TV first and Kotlin Multiplatform](TV_FIRST.md)
 - [Performance policy](PERFORMANCE.md)
 - [Secret protection and Git setup](GIT_SECURITY.md)

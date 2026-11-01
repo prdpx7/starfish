@@ -19,6 +19,7 @@ private data class LibraryCache(
     val resume: List<MediaItem>,
     val savedAt: Long,
     val favorites: List<MediaItem> = emptyList(),
+    val total: Int = items.size,
 )
 
 data class SeriesDetails(
@@ -64,12 +65,27 @@ data class LibraryState(
     val requests: List<RequestStatus> = emptyList(),
     val request: RequestStatus? = null,
     val requestsLoading: Boolean = false,
+    val requestsNextStart: Int? = null,
+    val requestsStart: Int = 0,
+    val cachedAt: Long? = null,
+    val catalogCachedAt: Long? = null,
+    val requestsCachedAt: Long? = null,
+    val catalogError: String? = null,
+    val librarySearchError: String? = null,
+    val requestsObservedAt: Long? = null,
+    val seerrError: String? = null,
+    val requestsError: String? = null,
+    val connectionError: String? = null,
+    val connectionMessage: String? = null,
 )
 
 class LibraryModel(application: Application) : AndroidViewModel(application) {
     private val app = application as FinesseApplication
     private val api by lazy { app.jellyfin }
-    private val service by lazy { app.service }
+    private val seerr by lazy { app.seerr }
+    private val cache by lazy { app.metadata }
+    private var cacheLease: CacheLease? = null
+    private var authJob: Job? = null
     private var catalogJob: Job? = null
     private var requestsJob: Job? = null
     private val store = SessionStore(app)
@@ -93,7 +109,11 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
             .digest((s.server + ":" + s.userId).toByteArray())
             .joinToString("") { "%02x".format(it) }
 
-    private fun cacheFile(s: Session) = app.cacheDir.resolve("library-${profileKey(s)}.json")
+    private fun isCurrent(s: Session) = mutable.value.session == s
+
+    private fun catalogCacheKey(query: String) = "catalog:" +
+        MessageDigest.getInstance("SHA-256").digest(query.toByteArray())
+            .joinToString("") { "%02x".format(it) }
 
     private fun readAutoplay(s: Session) =
         app.getSharedPreferences("viewing", 0).getBoolean("${profileKey(s)}:autoplay", false)
@@ -106,6 +126,49 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                 .edit()
                 .putBoolean("${profileKey(session)}:autoplay", enabled)
                 .apply()
+        }
+    }
+
+    fun configureTracking(service: String, server: String, credential: String, username: String = "") {
+        val s = mutable.value.session ?: return
+        if (mutable.value.busy) return
+        require(service in setOf("radarr", "prowlarr", "qbit"))
+        mutable.update { it.copy(busy = true, connectionError = null, connectionMessage = null) }
+        authJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val url = server.takeIf { it.isNotBlank() }?.let(::serverUrl)
+                val next = when (service) {
+                    "qbit" -> {
+                        val connection = url?.let { DownloadConnection(it, username.trim(), credential) }
+                        app.backends.clearDownloadSession()
+                        if (connection != null) app.backends.validateDownload(s, connection)
+                        s.copy(downloader = connection)
+                    }
+                    else -> {
+                        val connection = url?.let { ApiConnection(it, credential.trim()) }
+                        if (connection != null) app.backends.validate(connection, prowlarr = service == "prowlarr")
+                        if (service == "radarr") s.copy(radarr = connection) else s.copy(prowlarr = connection)
+                    }
+                }
+                ensureActive()
+                if (!isCurrent(s)) return@launch
+                detailJob?.cancelAndJoin()
+                requestsJob?.cancelAndJoin()
+                store.save(next)
+                ensureActive()
+                cacheLease?.let { cache.invalidate(it); cache.purge(it) }
+                val lease = cache.activate(next)
+                cacheLease = lease
+                mutable.update { if (it.session == s) it.copy(session = next, requests = emptyList(), request = null,
+                    connectionMessage = if (url == null) "Connection removed. Seerr requests are not cancelled." else "Connection verified and saved securely.") else it }
+                if (!isCurrent(next)) { cache.invalidate(lease); cache.purge(lease) }
+                requestsAt = 0
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (isCurrent(s)) mutable.update { it.copy(connectionError = "Could not connect to $service. Check its address and authentication. No connection was changed.") }
+            } finally {
+                if (isActive) mutable.update { it.copy(busy = false) }
+            }
         }
     }
 
@@ -127,43 +190,41 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (session != null) {
-                val cache =
-                    withContext(Dispatchers.IO) {
-                        runCatching {
-                                FinesseJson.decodeFromString<LibraryCache>(
-                                    cacheFile(session).readText()
-                                )
-                            }
-                            .getOrNull()
-                    }
-                if (cache != null)
-                    mutable.update {
-                        it.copy(
-                            items = cache.items,
-                            resume = cache.resume,
-                            favorites = cache.favorites,
-                            cached = true,
-                        )
-                    }
-                refresh()
+                val lease = cache.activate(session).also { cacheLease = it }
+                // Remove the superseded per-profile JSON cache; never retain two metadata stores.
+                app.cacheDir.resolve("library-${profileKey(session)}.json").delete()
+                val saved = cache.read(lease, "home")?.let {
+                    runCatching { FinesseJson.decodeFromString<LibraryCache>(it.json) }.getOrNull()
+                }
+                if (saved != null && isCurrent(session)) mutable.update {
+                    it.copy(items = saved.items, resume = saved.resume, favorites = saved.favorites,
+                        total = saved.total, cached = true, cachedAt = saved.savedAt)
+                }
+                if (isCurrent(session)) refresh()
             }
         }
     }
 
-    fun login(server: String, user: String, password: String, serviceUrl: String = "") {
+    fun login(server: String, user: String, password: String, seerrUrl: String = "") {
         if (mutable.value.busy) return
-        viewModelScope.launch(Dispatchers.IO) {
-            mutable.update { it.copy(busy = true, error = null) }
+        mutable.update { it.copy(busy = true, error = null) }
+        authJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 var session = api.login(server, user, password, deviceId)
-                if (serviceUrl.isNotBlank())
-                    session = service.login(session, serviceUrl, user, password)
-                withContext(Dispatchers.IO) { store.save(session) }
+                var warning: String? = null
+                if (seerrUrl.isNotBlank()) try {
+                    session = seerr.login(session, seerrUrl, user, password)
+                } catch (e: Exception) {
+                    warning = "Library connected. ${failureMessage(e)}"
+                }
+                store.save(session)
+                cacheLease = cache.activate(session)
                 mutable.update {
                     LibraryState(
                         booting = false,
                         session = session,
                         autoplay = readAutoplay(session),
+                        seerrError = warning,
                     )
                 }
                 refresh(force = true)
@@ -187,6 +248,7 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                 mutable.update { it.copy(loading = true, error = null) }
                 try {
                     supervisorScope {
+                        var partial = false
                         val library = async { api.library(s) }
                         val resume = async {
                             try {
@@ -194,6 +256,7 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
+                                partial = true
                                 mutable.value.resume
                             }
                         }
@@ -203,57 +266,62 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
+                                partial = true
                                 mutable.value.favorites
                             }
                         }
                         val page = library.await()
                         val watching = resume.await()
                         val saved = favorites.await()
+                        ensureActive()
+                        if (!isCurrent(s)) return@supervisorScope
+                        val observedAt = System.currentTimeMillis()
                         mutable.update {
                             it.copy(
                                 items = page.items,
                                 resume = watching,
                                 favorites = saved,
                                 total = page.total,
-                                cached = false,
+                                cached = partial,
+                                cachedAt = if (partial) it.cachedAt else observedAt,
+                                error = if (partial) "Some library rows could not be refreshed. Previously loaded rows are kept." else null,
                             )
                         }
                         loadedAt = SystemClock.elapsedRealtime()
-                        withContext(Dispatchers.IO) {
-                            val target = cacheFile(s)
-                            val temporary = target.resolveSibling(target.name + ".tmp")
-                            temporary.writeText(
-                                FinesseJson.encodeToString(
-                                    LibraryCache(
-                                        page.items,
-                                        watching,
-                                        System.currentTimeMillis(),
-                                        saved,
-                                    )
-                                )
-                            )
-                            temporary.renameTo(target)
+                        cacheLease?.takeUnless { partial }?.let { lease ->
+                            cache.write(lease, "home", FinesseJson.encodeToString(
+                                LibraryCache(page.items, watching, observedAt, saved, page.total)))
                         }
                     }
                 } catch (e: Exception) {
-                    fail(e)
+                    if (isCurrent(s)) {
+                        if (e is ClientRequestException && e.response.status.value == 401) {
+                            signOut()
+                            mutable.update { it.copy(error = "Your Jellyfin session expired. Sign in again.") }
+                            return@launch
+                        }
+                        fail(e)
+                        mutable.update { it.copy(cached = it.items.isNotEmpty()) }
+                    }
                 } finally {
-                    mutable.update { it.copy(loading = false) }
+                    if (isCurrent(s)) mutable.update { it.copy(loading = false) }
                 }
             }
     }
 
     fun loadMore() {
         val s = mutable.value.session ?: return
-        if (loadJob?.isActive == true || mutable.value.items.size >= mutable.value.total) return
+        if (loadJob?.isActive == true || mutable.value.items.size >= minOf(mutable.value.total, 200)) return
         loadJob =
             viewModelScope.launch(Dispatchers.IO) {
                 mutable.update { it.copy(loading = true) }
                 try {
                     val page = api.library(s, mutable.value.items.size)
+                    ensureActive()
+                    if (!isCurrent(s)) return@launch
                     mutable.update {
                         it.copy(
-                            items = (it.items + page.items).distinctBy(MediaItem::id),
+                            items = (it.items + page.items).distinctBy(MediaItem::id).take(200),
                             total = page.total,
                         )
                     }
@@ -420,21 +488,23 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
 
     fun search(query: String) {
         searchJob?.cancel()
-        mutable.update {
-            it.copy(query = query, searching = query.isNotBlank(), search = emptyList())
-        }
         val s = mutable.value.session ?: return
+        mutable.update {
+            it.copy(query = query, searching = if (s.seerrConnected) it.searching else query.isNotBlank(), search = emptyList(), librarySearchError = null)
+        }
         if (query.isBlank()) return
         searchJob =
             viewModelScope.launch(Dispatchers.IO) {
                 try {
                     delay(300)
                     val page = api.search(s, query)
-                    mutable.update { it.copy(search = page.items) }
+                    ensureActive()
+                    if (isCurrent(s) && mutable.value.query == query) mutable.update { it.copy(search = page.items) }
                 } catch (e: Exception) {
-                    fail(e)
+                    val message = failureMessage(e)
+                    if (isCurrent(s) && mutable.value.query == query) mutable.update { it.copy(librarySearchError = message) }
                 } finally {
-                    mutable.update { if (it.query == query) it.copy(searching = false) else it }
+                    if (!s.seerrConnected && isCurrent(s)) mutable.update { if (it.query == query) it.copy(searching = false) else it }
                 }
             }
     }
@@ -589,6 +659,7 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
 
     fun signOut() {
         val s = mutable.value.session ?: return
+        authJob?.cancel()
         loadedAt = 0
         requestsAt = 0
         catalogAt = 0
@@ -600,40 +671,110 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
         searchJob?.cancel()
         catalogJob?.cancel()
         requestsJob?.cancel()
-        mutable.value = LibraryState(booting = false)
+        val lease = cacheLease
+        lease?.let(cache::invalidate)
+        cacheLease = null
+        mutable.value = LibraryState(booting = false, busy = true)
         viewModelScope.launch(Dispatchers.IO) {
-            withContext(Dispatchers.IO) {
-                store.clear()
-                cacheFile(s).delete()
-            }
-            runCatching { service.logout(s) }
+            authJob?.join()
+            store.clear()
+            app.backends.clearDownloadSession()
+            lease?.let(cache::purge)
+            mutable.update { it.copy(busy = false) }
+            runCatching { seerr.logout(s) }
             runCatching { api.logout(s) }
         }
     }
 
-    fun discover(query: String) {
-        if (catalogQuery == query && SystemClock.elapsedRealtime() - catalogAt < 60_000) return
+    fun connectSeerr(server: String, username: String, password: String) {
+        val s = mutable.value.session ?: return
+        if (mutable.value.busy) return
+        mutable.update { it.copy(busy = true, error = null) }
+        authJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val connected = seerr.login(s, server, username, password)
+                ensureActive()
+                if (!isCurrent(s)) return@launch
+                catalogJob?.cancel()
+                requestsJob?.cancel()
+                cacheLease?.let(cache::purge)
+                store.save(connected)
+                cacheLease = cache.activate(connected)
+                catalogAt = 0; requestsAt = 0; catalogQuery = null
+                mutable.update { it.copy(session = connected, catalog = emptyList(), requests = emptyList(), catalogError = null, requestsError = null, seerrError = null) }
+                loadedAt = 0
+                refresh(force = true)
+            } catch (e: Exception) {
+                if (isCurrent(s)) fail(e)
+            } finally {
+                if (isActive) mutable.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    private fun handleSeerrFailure(s: Session, error: Exception) {
+        if (error !is SeerrException || !error.expired || !isCurrent(s)) return
+        val disconnected = s.copy(seerrCookie = null, seerrUserId = null)
+        cacheLease?.let(cache::purge)
+        cacheLease = cache.activate(disconnected)
+        store.save(disconnected)
+        mutable.update { it.copy(session = disconnected, catalog = emptyList(), requests = emptyList(), searching = false, requestsLoading = false, seerrError = error.message) }
+    }
+
+    fun clearMetadataCache() {
+        val s = mutable.value.session ?: return
+        if (mutable.value.busy) return
+        loadJob?.cancel(); catalogJob?.cancel(); requestsJob?.cancel()
+        val lease = cacheLease ?: return
+        cache.invalidate(lease)
+        mutable.update { it.copy(busy = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            cache.purge(lease)
+            if (!isCurrent(s)) return@launch
+            cacheLease = cache.activate(s)
+            loadedAt = 0; requestsAt = 0; catalogAt = 0; catalogQuery = null
+            mutable.update { it.copy(items = emptyList(), resume = emptyList(), catalog = emptyList(), requests = emptyList(), cached = false, cachedAt = null, catalogCachedAt = null, requestsCachedAt = null, busy = false) }
+            refresh(force = true)
+        }
+    }
+
+    fun discover(query: String, force: Boolean = false) {
+        if (!force && catalogQuery == query && SystemClock.elapsedRealtime() - catalogAt < 60_000) return
         catalogJob?.cancel()
         val s = mutable.value.session ?: return
-        if (s.serviceUrl == null) {
+        if (!s.seerrConnected) {
             search(query)
             return
         }
-        mutable.update { it.copy(query = query, searching = true) }
-        catalogJob =
-            viewModelScope.launch(Dispatchers.IO) {
-                try {
-                    if (query.isNotBlank()) delay(300)
-                    val page = service.discover(s, query)
-                    catalogAt = SystemClock.elapsedRealtime()
-                    catalogQuery = query
-                    mutable.update { if (it.query == query) it.copy(catalog = page.items) else it }
-                } catch (e: Exception) {
-                    fail(e)
-                } finally {
-                    mutable.update { if (it.query == query) it.copy(searching = false) else it }
+        search(query)
+        mutable.update { it.copy(query = query, searching = true, catalog = emptyList(), catalogError = null, catalogCachedAt = null) }
+        val lease = cacheLease
+        catalogJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val key = catalogCacheKey(query)
+                lease?.let { cache.read(it, key) }?.let { saved ->
+                    val page = runCatching { FinesseJson.decodeFromString<CatalogPage>(saved.json) }.getOrNull()
+                    if (page != null && isCurrent(s) && mutable.value.query == query)
+                        mutable.update { it.copy(catalog = page.items, catalogCachedAt = saved.savedAt) }
                 }
+                if (query.isNotBlank()) delay(300)
+                val page = seerr.discover(s, query)
+                ensureActive()
+                if (!isCurrent(s) || mutable.value.query != query) return@launch
+                lease?.let { cache.write(it, key, FinesseJson.encodeToString(page)) }
+                catalogAt = SystemClock.elapsedRealtime()
+                catalogQuery = query
+                mutable.update { it.copy(catalog = page.items, catalogCachedAt = null) }
+            } catch (e: Exception) {
+                val message = failureMessage(e)
+                if (isCurrent(s) && mutable.value.query == query) {
+                    handleSeerrFailure(s, e)
+                    mutable.update { it.copy(catalogError = message) }
+                }
+            } finally {
+                if (mutable.value.query == query) mutable.update { it.copy(searching = false) }
             }
+        }
     }
 
     fun selectCatalog(item: CatalogTitle?) {
@@ -646,14 +787,28 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
         detailJob =
             viewModelScope.launch(Dispatchers.IO) {
                 try {
-                    val detail = service.detail(s, item)
+                    val detail = seerr.detail(s, item)
+                    val library = app.availability.check(s, detail)
+                    val available = detail.copy(
+                        availability = when {
+                            library.match != null -> "available"
+                            !library.confirmed -> "unconfirmed"
+                            detail.requestId != null || detail.status in setOf(2, 3, 4, 5) -> "requested"
+                            else -> "requestable"
+                        },
+                        jellyfinItemId = library.match?.itemId,
+                    )
+                    ensureActive()
+                    if (!isCurrent(s)) return@launch
                     mutable.update {
                         if (it.catalogTitle?.id == item.id && it.catalogTitle.type == item.type)
-                            it.copy(catalogTitle = detail)
+                            it.copy(catalogTitle = available)
                         else it
                     }
                 } catch (e: Exception) {
+                    if (!isCurrent(s)) return@launch
                     fail(e)
+                    handleSeerrFailure(s, e)
                     mutable.update { state ->
                         if (
                             state.catalogTitle?.id == item.id &&
@@ -671,10 +826,15 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
     fun submitRequest(item: CatalogTitle, seasons: List<Int>) {
         if (mutable.value.busy) return
         val s = mutable.value.session ?: return
+        mutable.update { it.copy(busy = true, error = null) }
         viewModelScope.launch(Dispatchers.IO) {
-            mutable.update { it.copy(busy = true, error = null) }
             try {
-                val receipt = service.request(s, item, seasons)
+                val current = seerr.detail(s, item)
+                val library = app.availability.check(s, current)
+                check(library.confirmed && library.match == null) { "Library availability changed or could not be confirmed. Check the title again before requesting." }
+                val receipt = seerr.request(s, current, seasons)
+                ensureActive()
+                if (!isCurrent(s)) return@launch
                 val accepted =
                     RequestStatus(
                         receipt.id,
@@ -682,100 +842,135 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                         item.type,
                         item.name,
                         item.overview,
-                        if (receipt.status == 1) "approval" else "requested",
+                        when (receipt.status) { 1 -> "approval"; 2 -> "requested"; 3 -> "denied"; 4 -> "failed"; else -> "unknown" },
                         evidence =
                             listOf(
-                                "Seerr acknowledged this request. Acquisition progress will be checked next."
+                                "Seerr acknowledged this request. Approval and library availability will be checked next."
                             ),
-                        seasons = seasons,
+                        seasons = seasons, imdbId = current.imdbId,
                     )
                 mutable.update { it.copy(catalogTitle = null, request = accepted) }
                 loadRequests(force = true)
             } catch (e: Exception) {
-                fail(e)
+                if (isCurrent(s)) { fail(e); handleSeerrFailure(s, e) }
             } finally {
                 if (isActive) mutable.update { it.copy(busy = false) }
             }
         }
     }
 
-    fun loadRequests(force: Boolean = false) {
+    fun openCatalogRequest(id: Int) {
+        val s = mutable.value.session ?: return
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val request = seerr.ownedRequest(s, id)
+                ensureActive()
+                if (isCurrent(s)) {
+                    mutable.update { it.copy(catalogTitle = null) }
+                    selectRequest(request)
+                }
+            } catch (e: Exception) {
+                if (isCurrent(s)) { fail(e); handleSeerrFailure(s, e) }
+            }
+        }
+    }
+
+    fun loadRequests(force: Boolean = false, start: Int = mutable.value.requestsStart) {
         val s = mutable.value.session ?: return
         if (
-            s.serviceUrl == null ||
+            !s.seerrConnected ||
                 requestsJob?.isActive == true ||
                 (!force && requestsAt != 0L && SystemClock.elapsedRealtime() - requestsAt < 10_000)
         )
             return
         requestsJob =
             viewModelScope.launch(Dispatchers.IO) {
-                mutable.update { it.copy(requestsLoading = true, error = null) }
+                mutable.update { it.copy(requestsLoading = true, requestsError = null) }
                 try {
-                    val page = service.requests(s)
+                    val lease = cacheLease
+                    (if (mutable.value.requests.isEmpty() || mutable.value.requestsStart != start) lease?.let { cache.read(it, "requests:$start") } else null)?.let { saved ->
+                        val page = runCatching { FinesseJson.decodeFromString<RequestPage>(saved.json) }.getOrNull()
+                        if (page != null && isCurrent(s)) mutable.update { it.copy(requests = page.items, requestsStart = start,
+                            requestsNextStart = page.nextStart, requestsCachedAt = saved.savedAt, requestsObservedAt = saved.savedAt) }
+                    }
+                    val live = seerr.requests(s, start)
+                    val page = live.copy(items = live.items.map { fresh ->
+                        val old = mutable.value.requests.firstOrNull { it.id == fresh.id && it.mediaId == fresh.mediaId }
+                        val named = if (fresh.metadataUnavailable && old != null) fresh.copy(title = old.title,
+                            overview = old.overview, posterPath = old.posterPath, imdbId = old.imdbId) else fresh
+                        named.keepTracking(old)
+                    })
+                    ensureActive()
+                    if (!isCurrent(s)) return@launch
+                    cacheLease?.let { cache.write(it, "requests:$start", FinesseJson.encodeToString(page)) }
                     requestsAt = SystemClock.elapsedRealtime()
                     mutable.update {
                         it.copy(
                             requests = page.items,
-                            request =
-                                it.request?.let { current ->
-                                    page.items.find { r -> r.id == current.id } ?: current
-                                },
+                            requestsNextStart = page.nextStart,
+                            requestsStart = start,
+                            requestsCachedAt = null,
+                            requestsObservedAt = System.currentTimeMillis(),
+                            requestsError = null,
                         )
                     }
+                    mutable.value.request?.let(::selectRequest)
                 } catch (e: Exception) {
-                    fail(e)
+                    val message = failureMessage(e)
+                    if (isCurrent(s)) {
+                        handleSeerrFailure(s, e)
+                        mutable.update { it.copy(requestsError = message, requestsCachedAt = it.requestsCachedAt ?: it.requestsObservedAt) }
+                    }
                 } finally {
-                    mutable.update { it.copy(requestsLoading = false) }
+                    if (isCurrent(s)) mutable.update { it.copy(requestsLoading = false) }
                 }
             }
     }
 
     fun selectRequest(request: RequestStatus?) {
-        mutable.update { it.copy(request = request) }
-    }
-
-    fun searchRequest(request: RequestStatus) {
-        val session = mutable.value.session ?: return
-        if (mutable.value.busy || "search" !in request.allowedActions) return
-        mutable.update { it.copy(busy = true, error = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                service.searchRequest(session, request)
-                mutable.update {
-                    it.copy(
-                        request =
-                            it.request
-                                ?.takeIf { selected -> selected.id == request.id }
-                                ?.copy(
-                                    stage = "search_queued",
-                                    evidence =
-                                        listOf(
-                                            "The library manager acknowledged the search. Waiting for a fresh observation."
-                                        ),
-                                ) ?: it.request
-                    )
-                }
-                loadRequests(force = true)
-            } catch (e: Exception) {
-                fail(e)
-            } finally {
-                if (isActive) mutable.update { it.copy(busy = false) }
-            }
-        }
-    }
-
-    fun retryRequest(request: RequestStatus) {
-        if (mutable.value.busy) return
+        if (request != null && mutable.value.request?.id == request.id && detailJob?.isActive == true) return
+        detailJob?.cancel()
+        mutable.update { it.copy(request = request, error = null) }
         val s = mutable.value.session ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            mutable.update { it.copy(busy = true, error = null) }
+        if (request == null) return
+        detailJob = viewModelScope.launch(Dispatchers.IO) {
             try {
-                service.retry(s, request)
-                loadRequests(force = true)
+                val lease = cacheLease
+                val cached = lease?.let { cache.read(it, "request:${request.id}") }?.let {
+                    runCatching { FinesseJson.decodeFromString<RequestStatus>(it.json) }.getOrNull()
+                }
+                val previous = request.keepTracking(cached)
+                if (isCurrent(s)) mutable.update { if (it.request?.id == request.id) it.copy(request = previous) else it }
+                val response = seerr.ownedRequest(s, request.id)
+                val fresh = if (response.metadataUnavailable) response.copy(title = request.title, overview = request.overview,
+                    posterPath = request.posterPath, imdbId = request.imdbId) else response
+                val observed = app.tracking.observe(s, fresh, previous, System.currentTimeMillis())
+                val title = CatalogTitle(observed.mediaId, observed.title, observed.mediaType,
+                    tvdbId = observed.tvdbId, mappedLibraryId = observed.mappedLibraryId, imdbId = observed.imdbId)
+                val library = if (observed.stage in setOf("requested", "acquiring", "available_unconfirmed", "scanning"))
+                    app.availability.check(s, title, observed.is4k) else null
+                val match = library?.match
+                val confirmed = if (observed.mediaType == "movie" && match?.sourceId != null)
+                    observed.copy(stage = "ready", jellyfinItemId = match.itemId, jellyfinSourceId = match.sourceId,
+                        steps = observed.steps.map { if (it.id == "library") JourneyStep("library", "done", "Provider identity and playable source confirmed under your profile", System.currentTimeMillis()) else it },
+                        evidence = observed.evidence + "Jellyfin confirms the provider identity and selected source under your profile.") else observed
+                ensureActive()
+                if (isCurrent(s)) {
+                    lease?.let { cache.write(it, "request:${request.id}", FinesseJson.encodeToString(confirmed)) }
+                    mutable.update { if (it.request?.id == request.id) it.copy(request = confirmed,
+                        requests = it.requests.map { row -> if (row.id == confirmed.id) confirmed else row }) else it }
+                }
             } catch (e: Exception) {
-                fail(e)
-            } finally {
-                if (isActive) mutable.update { it.copy(busy = false) }
+                if (isCurrent(s)) {
+                    fail(e)
+                    handleSeerrFailure(s, e)
+                    mutable.update { if (it.request?.id == request.id) it.copy(request = request.copy(
+                        stage = if (request.transfer != null) request.stage else "unknown", progressStale = request.transfer != null,
+                        jellyfinItemId = null, jellyfinSourceId = null,
+                        steps = request.steps.map { step -> if (step.id == "request") step.copy(status = "unavailable", detail = "Seerr could not be refreshed. Showing the last confirmed observations.") else step },
+                    )) else it }
+                }
             }
         }
     }
@@ -785,7 +980,11 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
         val id = item.jellyfinItemId ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                val checked = app.availability.check(s, item)
+                check(checked.match?.itemId == id) { "Library availability changed. Check the title again." }
                 val media = api.item(s, id)
+                ensureActive()
+                if (!isCurrent(s)) return@launch
                 mutable.update { it.copy(catalogTitle = null) }
                 select(media)
             } catch (e: Exception) {
@@ -829,6 +1028,11 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
         playJob =
             viewModelScope.launch(Dispatchers.IO) {
                 try {
+                    val checked = app.availability.check(session, CatalogTitle(request.mediaId, request.title, request.mediaType,
+                        tvdbId = request.tvdbId, mappedLibraryId = id, imdbId = request.imdbId), request.is4k)
+                    check(checked.match?.itemId == id && checked.match?.sourceId == request.jellyfinSourceId) {
+                        "The confirmed library copy is no longer available. Check the request again."
+                    }
                     val item = api.item(session, id)
                     val playback =
                         api.playback(

@@ -1,6 +1,6 @@
 # Finesse navigation, workflows and state rules
 
-Canonical behavior specification. Read [product principles](PRODUCT_GUIDE.md) and [UI specification](UI_SPEC.md) first. Routes below describe intended app destinations, not working HTTP endpoints unless explicitly marked current.
+Canonical behavior specification. Read [product principles](PRODUCT_GUIDE.md) and [UI specification](UI_SPEC.md) first. The latest [client-only architecture decision](CLIENT_ARCHITECTURE.md) supersedes references here to a Finesse backend, server-owned integration routes and backend bookmark/notification storage. Preserve the user journeys and permission rules through direct existing-service APIs and client-local SQLite. The native client now accesses Jellyfin/Seerr directly; deeper arr/downloader integration and service-specific auth configuration remain separate outstanding work. Routes below describe intended app destinations, not working HTTP endpoints unless explicitly marked current.
 
 ## 1. Navigation map and route inventory
 
@@ -102,7 +102,7 @@ Acceptance: no Seerr/Radarr/qBittorrent write occurs; availability changes do no
 1. Detail checks for an existing authorized request and current availability.
 2. Movie: clearly identify the title. Series: explicitly select supported seasons/episodes; show which are already available/requested.
 3. Explain approval requirements and the configured quality policy if it affects the decision. Do not expose tracker choices as a mandatory viewer task.
-4. Submit once through the Finesse backend to Seerr with user mapping and an idempotency key.
+4. Submit directly to Seerr as the authorized viewer. Prevent duplicate client submissions and reconcile uncertain acknowledgments through Seerr's existing request identity/policy; do not invent unsupported idempotency-key semantics.
 5. While submitting, prevent duplicate taps and show a busy action. If submission times out, reconcile by key/request identity before retrying.
 6. On acknowledgment, show Request received or Waiting for approval. Do not advance to downloading without evidence.
 7. Open the journey or allow the viewer to return to browsing. The request remains visible in Requests.
@@ -130,7 +130,7 @@ The six UI checkpoints group the steps as request, library manager, search/selec
 2. Journey opens with the current explanation and relevant next action above the timeline.
 3. Evidence names source service, observed time and concrete sanitized facts. If cause is inferred, label it as an inference rather than a confirmed error.
 4. User chooses an authorized cause-specific action. Show acknowledgment/busy state, not instant success.
-5. Backend issues the intended command once and waits for fresh observations. Repeated taps do not create repeated downloads.
+5. The client issues only a supported, authorized command to the responsible existing service and waits for fresh observations. Repeated taps do not create repeated downloads. Do not add a Finesse server or embed broad service keys to enable this path.
 6. Record the attempted recovery and outcome in history, preserving prior failures.
 7. If the underlying cause persists, retain the issue and give a useful explanation. Escalate to in-app owner diagnostics when the viewer cannot fix permissions, indexer credentials or storage configuration.
 8. Back returns to the same request filter/card without clearing the request.

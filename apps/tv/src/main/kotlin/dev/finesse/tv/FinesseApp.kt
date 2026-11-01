@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,6 +21,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -82,7 +84,7 @@ internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
                 }
             state.session == null -> ConnectScreen(state, model)
             state.catalogTitle != null -> CatalogDetail(state, model)
-            state.request != null -> RequestJourney(state, model)
+            state.request != null -> RequestJourney(state, model) { model.selectRequest(null); page = "Settings" }
             state.selected != null -> {
                 BackHandler { model.select(null) }
                 detailStates.SaveableStateProvider("detail:${state.selected!!.id}") {
@@ -151,7 +153,7 @@ internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
                                 if (state.cached)
                                     item {
                                         Text(
-                                            "Saved library · refreshing from your Pi",
+                                            "Saved library${state.cachedAt?.let { " · checked ${metadataTime(it)}" }.orEmpty()}",
                                             color = Muted,
                                             fontSize = 14.sp,
                                         )
@@ -206,7 +208,7 @@ internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
                                                 { model.select(item) },
                                             )
                                         }
-                                        if (page == "Home" && state.items.size < state.total)
+                                        if (page == "Home" && state.items.size < minOf(state.total, 200))
                                             item {
                                                 Button(
                                                     onClick = model::loadMore,
@@ -218,6 +220,10 @@ internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
                                                         else "Load more"
                                                     )
                                                 }
+                                            }
+                                        if (page == "Home" && state.items.size >= 200 && state.total > 200)
+                                            item {
+                                                Button(onClick = { page = "Discover" }) { Text("Search the rest of your library") }
                                             }
                                     }
                                 }
@@ -242,33 +248,9 @@ internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
                                         }
                                     }
                             }
-                        "Discover" -> DiscoverScreen(state, model)
-                        "Requests" -> RequestsScreen(state, model)
-                        "Settings" ->
-                            Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                                Text("Your space", fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                                Text("Signed in as ${state.session!!.userName}", fontSize = 20.sp)
-                                Text(state.session!!.server, color = Muted, fontSize = 18.sp)
-                                Text(
-                                    "Android TV · native playback · hardware acceleration selected by the device",
-                                    color = Muted,
-                                    fontSize = 16.sp,
-                                )
-                                Button(onClick = { model.setAutoplay(!state.autoplay) }) {
-                                    Text(
-                                        "Autoplay next episode: ${if (state.autoplay) "On" else "Off"}"
-                                    )
-                                }
-                                Text(
-                                    "Autoplay waits until the episode ends. New seasons require confirmation.",
-                                    color = Muted,
-                                    fontSize = 16.sp,
-                                )
-                                Button(onClick = { model.refresh(force = true) }) {
-                                    Text("Refresh library")
-                                }
-                                Button(onClick = model::signOut) { Text("Sign out") }
-                            }
+                        "Discover" -> DiscoverScreen(state, model, onSettings = { page = "Settings" })
+                        "Requests" -> RequestsScreen(state, model, onSettings = { page = "Settings" })
+                        "Settings" -> SettingsScreen(state, model)
                     }
                 }
             }
@@ -281,7 +263,7 @@ private fun ConnectScreen(state: LibraryState, model: LibraryModel) {
     var server by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var service by rememberSaveable { mutableStateOf("") }
+    var seerr by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Row(
@@ -319,16 +301,16 @@ private fun ConnectScreen(state: LibraryState, model: LibraryModel) {
             Input(user, { user = it }, "Username", Modifier.fillMaxWidth())
             Input(password, { password = it }, "Password", Modifier.fillMaxWidth(), password = true)
             Input(
-                service,
-                { service = it },
-                "Finesse service URL (optional)",
+                seerr,
+                { seerr = it },
+                "Seerr URL (optional)",
                 Modifier.fillMaxWidth(),
             )
             if (state.error != null)
                 Text(state.error!!, color = Color(0xFFF2A3A3), fontSize = 15.sp)
             Button(
                 onClick = {
-                    model.login(server, user, password, service)
+                    model.login(server, user, password, seerr)
                     password = ""
                 },
                 enabled = !state.busy && server.isNotBlank() && user.isNotBlank(),
@@ -347,6 +329,8 @@ internal fun Input(
     modifier: Modifier,
     password: Boolean = false,
 ) {
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     androidx.compose.material3.MaterialTheme(
         colorScheme = androidx.compose.material3.darkColorScheme()
     ) {
@@ -355,7 +339,29 @@ internal fun Input(
             change,
             label = { androidx.compose.material3.Text(label) },
             singleLine = true,
-            modifier = modifier,
+            modifier = modifier.onPreviewKeyEvent { event ->
+                if (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter) {
+                    // Opening on key-down lets the IME consume key-up as its first letter.
+                    if (event.type == KeyEventType.KeyUp) keyboard?.show()
+                    true
+                } else if (event.key == Key.DirectionDown || event.key == Key.DirectionUp) {
+                    if (event.type == KeyEventType.KeyDown) {
+                        keyboard?.hide()
+                        focus.moveFocus(if (event.key == Key.DirectionDown) androidx.compose.ui.focus.FocusDirection.Down else androidx.compose.ui.focus.FocusDirection.Up)
+                    }
+                    true
+                } else false
+            },
+            keyboardOptions = KeyboardOptions(
+                showKeyboardOnFocus = false,
+                autoCorrectEnabled = false,
+                keyboardType = if (password) androidx.compose.ui.text.input.KeyboardType.Password else androidx.compose.ui.text.input.KeyboardType.Text,
+            ),
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Ink,
+                focusedLabelColor = Ink,
+                cursorColor = Ink,
+            ),
             visualTransformation =
                 if (password) PasswordVisualTransformation() else VisualTransformation.None,
         )
