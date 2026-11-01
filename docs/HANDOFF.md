@@ -98,6 +98,10 @@ Latest result counts are in `shared/build/test-results/jvmTest/TEST-*.xml` and `
 
 ## Processes and Git
 
+The checkpoint is pushed on **`master`**, tracking **`origin/master`**. Use the actual current branch/HEAD; do not assume `main`. The SSH key files the user generated/moved were not staged or committed.
+
+Committing/pushing does not deploy the service or republish ignored build artifacts. At this checkpoint the latest source passes shared/native checks, but the running Finesse process and served APK may still be from the preceding checkpoint. Verify process start time and the artifact hash, then restart/copy only after the checks above. Do not equate a pushed commit with an updated running app.
+
 Owned preview/service PIDs are recorded in ignored `artifacts/preview-server.pid` and `artifacts/finesse-service.pid`; the browser watcher has its own PID file. Verify `/proc/<pid>/cmdline` before restarting one of them. Do not kill arbitrary Node/Java or homelab server processes. To preserve runtime-only credentials while restarting the owned service, read its environment directly into the replacement subprocess environment without printing/saving it. Keep stdout/stderr in ignored artifacts. Never use `env`/`cat /proc/.../environ` in tool output.
 
 Origin is `git@github.com:prdpx7/finesse.git`. SSH access was verified with the user's loaded agent; `git ls-remote origin` returned no refs before the initial push. The parent Codex process inherited an old agent socket. The working socket at this checkpoint is `/tmp/ssh-72VAgqRl15pL/agent.430910`; it is ephemeral. Revalidate the current user's live agent sockets if it changes, or restart the session with the updated environment. Do not read/copy private keys, force-push or start a new OAuth flow for this already configured SSH push.
