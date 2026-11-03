@@ -12,9 +12,12 @@ Checked 2026-11-03 against the active Kotlin/Android TV client. See the [state-m
 
 ## Current results
 
-**47 shared JVM tests + 50 native JVM/Robolectric tests + 6 real AVD Media3 tests pass.** APK assembly, instrumentation APK assembly and Android lint pass. Local logs:
+**47 shared JVM tests + 62 native JVM/Robolectric tests + 6 real AVD Media3 tests pass.** APK assembly, instrumentation APK assembly and Android lint pass. The latest reporting slice adds ten deterministic queue tests and two real-transport/model tests; it does not add physical-device or crash-safe progress evidence. Local logs:
 
-- `artifacts/gradle-reverify.log`
+- `artifacts/gradle-playback-reports-full.log`
+- `artifacts/player-integration-playback-reports.log`
+- `artifacts/feedback-playback-reports.log`
+- `artifacts/gradle-reverify.log` (prior review)
 - `artifacts/player-integration/instrumentation.log`
 - `artifacts/player-integration/network-evidence.json`
 - `artifacts/emulator/recovery-lifecycle-evidence.json`
@@ -39,6 +42,22 @@ Checked 2026-11-03 against the active Kotlin/Android TV client. See the [state-m
 | Seerr unavailable while local library search works | Local search stays usable; catalog failure is separate. | Existing `seerrOutageKeepsAuthorizedLocalSearchUsable` UI coverage and shared service tests |
 | Downloader/manager unavailable | Retain original confirmed transfer facts, hide stale rate/ETA; empty queue is not no torrent, import is not Play. | `RequestTrackingTest`, native stale-transfer and no-premature-Play tests |
 | Episode page / next episode unavailable | Keep loaded episodes/cursor, expose Retry; do not invent a next-episode Play action. | Existing episode-page, next-episode and `followingEpisode` tests |
+
+### Bounded playback reporting
+
+[Reporting policy and overload behavior](PERFORMANCE.md#bounded-playback-reporting). These tests exercise the shipping sender and real model/transport without contacting the Pi:
+
+| Scenario | Checked outcome | Evidence |
+|---|---|---|
+| 10,000 pause/resume updates while Start is blocked | One pending progress value; the latest intentional rewind/pause survives, not the largest position. | `PlaybackReportsTest.tenThousandPauseResumeEventsKeepOnlyTheLatestIncludingAnIntentionalRewind` |
+| Slow in-flight progress, then Stop | Unsent progress is superseded; Stop follows the in-flight request at its exact final position; late progress is ignored. | `stopSupersedesQueuedProgressButWaitsForTheSingleInFlightRequest` |
+| 1,000 rapid title changes while Start or Stop is blocked | Preserve the dispatched session's Stop. With Start in flight, retain only the newest three unsent sessions; with Stop in flight and its record removed, retain four. Entirely unsent intermediate lifecycles are skipped, not falsely acknowledged. | `rapidTitleChangesRetainTheDispatchedSessionsStopAndOnlyThreeUnsentSuccessors`; `aBlockedStopAllowsAtMostFourEntirelyUnsentSuccessors` |
+| Duplicate callbacks, preparation without actual playback, replacement without explicit Stop | No phantom session, duplicate Start/Stop or reopening of a stopped playback; replacement closes the old session at its last observed position. | Other `PlaybackReportsTest` cases |
+| Report failure, logout/close and owner disposal | No automatic replay or blocked subsequent reporting; cancellation stops the sender without waiting for network completion. | Other `PlaybackReportsTest` cases |
+| Actual Ktor/OkHttp Start blocked while 2,000 updates and final close arrive | Exactly Start then Stop, authenticated to the fixture viewer, with final position **1,234 ms**, original source/session identity and correct local resume projection. | `LibraryRecoveryTest.slowPlaybackReportingCoalescesRealTransportEventsAndSendsTheExactFinalStop` |
+| Sign out with queued progress/Stop, then sign in as another viewer | Pending old reports discarded; old-player callbacks cannot use the new viewer's credentials; a newly negotiated playback reports under the new viewer. The already-received old Start cannot be undone. | `logoutDiscardsQueuedPlaybackReportsAndOldCallbacksCannotUseTheNextViewersSession` |
+
+The bound is one in-flight HTTP request plus at most four pending session records. No per-event job chain or durable journal exists. Failed acknowledgements, overflow-skipped lifecycles and process death can still lose unsynchronized progress. These are correctness/stress tests, not TV-performance benchmarks.
 
 ### Real Media3 / media transport failures
 
@@ -75,7 +94,7 @@ Captures: `recovery-requests-before-background`, `recovery-app-backgrounded`, `r
 
 - **Crash-safe/offline playback progress:** no bounded durable local playback journal or report outbox exists. Memory-only position changes and unsent reports can be lost. Jellyfin's last acknowledged progress is not a guarantee that the final seconds survive a crash or an offline stop. No Pi viewing state was mutated to pretend this guarantee was tested.
 - **Exact screen restoration:** detail/request/source identities and pending operation intents do not form a durable navigation destination. Saveable Compose fields alone do not establish complete process-death restoration.
-- **Queued urgent progress:** repeated pause/resume against a slow report endpoint can accumulate serialized urgent reports. Logout now cancels the whole reporting scope, but a bounded/coalescing start/progress/stop protocol is still needed.
+- **Durable delivery after bounded reporting:** the in-memory backlog is now bounded/coalesced and tested above. No persistent outbox, acknowledgement journal, offline reconciliation or crash-safe final progress is implemented. Do not promote queue-ordering tests into those guarantees.
 - **Disk-full/Keystore invalidation/failed credential removal:** secure save checks commit; secure clear does not surface a failed preference commit. Corrupt-key behavior returns to sign-in, but dedicated platform fault injection remains.
 - **In-flight accepted mutation + process death:** Seerr owns accepted requests, fresh duplicate checks exist and no submission is automatically replayed on boot. There is no durable client uncertain-submission journal or explicit recovery screen for every timing window. Never promise distributed exactly-once execution from a client mutex.
 - **Arbitrary failure combinations:** DNS/TLS/proxy failures, loss after many playback minutes, long suspend, OS eviction/OOM, storage faults during process death, and every cross-profile/interleaving combination are not exhaustively device-verified. The matrix makes these gaps explicit instead of labeling everything passed.

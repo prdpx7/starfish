@@ -12,6 +12,38 @@ First vertical slice: launcher-visible TV app → connect/sign in → real libra
 
 Google supports KMP for Android/iOS business logic: [KMP guidance](https://developer.android.com/kotlin/multiplatform). TV-specific components and focus support: [Compose for TV](https://developer.android.com/training/tv/playback/compose). Playback candidate: [Media3 ExoPlayer](https://developer.android.com/media/media3/exoplayer). Versions are pinned when the project is built, not guessed from old snippets.
 
+## PC/AVD-first development and validation
+
+User-confirmed workflow, 2026-11-03: **develop and test on this PC first; physical-TV access is not a prerequisite for continuing.** Android TV first describes the product delivery order, not a requirement to use physical hardware for every development step.
+
+Use the existing `finesse-tv` Android TV AVD, native instrumentation, JVM/Robolectric tests, local fault-injection services and authorized calls to the existing Pi services. No new product backend is required. Simulate unavailable services locally rather than shutting down or disrupting the Pi.
+
+The workflow is **develop → automate → visually inspect and interact → stress-test → benchmark locally → validate on the physical TV at a release checkpoint**.
+
+| Area | Work and validation available on this PC |
+|---|---|
+| State/recovery | Offline, refusal, timeouts, partial failures, cancellation, stale data, retries and duplicate prevention |
+| Continuity | Implement and test durable playback checkpoints, bounded reporting, app crashes/process death, relaunch and screen restoration |
+| Native TV UX | Compose layouts, D-pad navigation, focus, Back, scrolling and accessibility semantics in the AVD; inspect screenshots and interact, not just capture them |
+| Playback | Actual Media3 video/subtitle delivery, track selection, seeking, buffering and controlled media-network failures |
+| Service integration | Existing-service API contracts, viewer authentication/permissions and request tracking, with fixtures for disruptive failures |
+| Resource behavior | Request counts, cache limits, queue growth, allocations, leaks and long-running tests |
+| Performance development | Traces and repeatable before/after benchmarks under the same PC/AVD/build/content/network conditions |
+
+These are locally testable areas, not claims that every listed capability or test already exists. See [implementation status](IMPLEMENTATION_STATUS.md), [failure validation](FAILURE_VALIDATION.md) and [state-machine inventory](STATE_MACHINES.md) for current evidence and gaps. Continuity, native UX and performance work should proceed without waiting for a TV session.
+
+### Physical-TV release checkpoint
+
+Before making hardware-specific performance/compatibility claims or treating the TV release as verified, check:
+
+- Actual hardware decoder selection and representative codec/container support.
+- Cold/warm startup, input latency, frame pacing and memory pressure on the target TV.
+- HDR, refresh-rate switching and display behavior where supported.
+- Audible audio, surround passthrough where supported, and A/V synchronization.
+- The real remote, HDMI-CEC, sleep/wake and manufacturer-specific lifecycle behavior.
+
+A fast emulator on a powerful PC does not establish TV performance. Label local results as emulator/fixture evidence with their environment; retain device-dependent gates rather than claiming all scenarios passed. Physical-TV validation is a later release checkpoint, not a blocker to independent local implementation or testing. See the [performance policy](PERFORMANCE.md).
+
 ## Series playback implementation
 
 `SeriesScreen.kt` renders a compact artwork/title header, season selector and lazy episode rows. `SeriesDetails` in `LibraryModel.kt` owns the selected season, accumulated episode summaries, server total, next offset and error/loading state. Changing focus does not fetch. Choosing a different season cancels its predecessor; replies are applied only to the matching series/season. Page failures keep loaded rows and offer Retry episodes. `FinesseContent` keeps detail saveable state while the player is shown, including the series list position and last focused episode.
@@ -27,6 +59,6 @@ The shared `followingEpisode` policy rejects wrong identities, missing numbering
 
 Autoplay defaults off and is stored per Jellyfin server/user on the TV. When enabled, a five-second countdown runs only while the player UI is resumed, can be cancelled, and attempts playback once. Failed negotiation requires a manual retry. Starting another episode gets fresh playback negotiation and retains the completed episode's identity. Completion clears the local resume point; an unfinished replay keeps Jellyfin's position even when the watched flag is set. Jellyfin remains the cross-device playback authority; offline reconciliation and preference sync remain release work.
 
-MediaSession and audio focus integrate foreground playback with Android transport controls. Pauses and errors do not keep the screen awake. Back first hides visible controls, then exits; native track dialogs own their Back dismissal. Session calls are serialized, redundant heartbeat calls are skipped while one is active, and pause/control updates are retained. Playback failures never become automatic restart loops.
+MediaSession and audio focus integrate foreground playback with Android transport controls. Pauses and errors do not keep the screen awake. Back first hides visible controls, then exits; native track dialogs own their Back dismissal. Session calls use a single sender with at most four pending session records. Heartbeats and pause/resume share one latest-value progress slot per session; Stop supersedes queued progress while following any in-flight call. Entirely unsent intermediate sessions may be dropped under rapid-title overload. See the [bounded reporting policy](PERFORMANCE.md#bounded-playback-reporting); this is not durable/offline progress delivery. Playback failures never become automatic restart loops.
 
 The native render suite covers the season list, page error and successor/lookup-error panels, including focused row contrast and D-pad activation. These fixtures do not prove decoder behavior, real-server continuation, lifecycle countdown timing or physical-remote performance. Release verification must cover those explicitly. The desired near-credits prompt still needs trustworthy markers; missing-episode acquisition still needs the Sonarr/Seerr handoff.

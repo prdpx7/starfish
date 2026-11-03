@@ -2,6 +2,31 @@
 
 The user resumed on 2026-11-03 after the prior session was committed/pushed as `48e6f8c`. Read this before the canonical product/UI/flow/build specifications.
 
+## Continuity first slice: bounded playback reports, 2026-11-03
+
+The user asked to follow the preceding handoff/instructions. Continued locally with one explicit open reliability/performance gap: unbounded urgent playback-report chains. This section supersedes older reporting-state descriptions, counts and APK hashes below; it does not complete the wider continuity/performance milestone.
+
+- Added `PlaybackReports.kt` and connected it to `LibraryModel`/`PlayerScreen`. One sender, one in-flight HTTP request, a conflated wake signal, at most four pending session records, and one latest-value progress slot per record. No job per pause/resume event.
+- Stop replaces unsent progress while preserving order after the in-flight request and the exact final position. Arrival order, not maximum position, preserves intentional rewinds. A replacement closes a previous session at its last observed position if Stop was missed. At capacity, entirely unsent intermediate sessions are skipped together; the Stop for an already-dispatched Start is retained. See [reporting policy](PERFORMANCE.md#bounded-playback-reporting).
+- Ignore pre-Start progress/Stop, duplicate lifecycle callbacks and replaced-player callbacks. Logout clears/cancels the sender; ViewModel disposal cancels its child. A real transport test signs in another fixture viewer and verifies old callbacks cannot borrow their token. Cancellation cannot undo a Start already received by a server.
+- Added **10 deterministic queue tests + 2 real Ktor/OkHttp/model tests**, including 10,000 pause/resume updates, 1,000 title changes with Start/Stop blocked, failed/uncertain acknowledgements, cancellation, 2,000 real-model updates with final **1,234 ms** Stop, and viewer isolation. No automatic POST retries or new persistent state.
+- **47 shared + 62 native JVM/Robolectric tests and all six existing real AVD Media3 tests pass**, as do APK/instrumentation assembly and lint. Logs: `artifacts/gradle-playback-reports-full.log`, `artifacts/player-integration-playback-reports.log`. AVD media fixture observed 40 requests / 20 HLS segments, no bad viewer headers or credential queries. The new report protocol itself has deterministic/JVM real-transport coverage; do not relabel the existing Media3 AVD suite as report-protocol device coverage.
+- Browser `npm run feedback`, three HTTP parity/private-path tests and Playwright gallery checks at desktop/mobile/TV sizes pass. Preview and native report/download APK regenerated; opened browser and native/gallery captures. UI geometry was unchanged. Build/download equality, APK v2 signature and served-byte parity verified.
+- Current installed/build/download APK SHA-256: `1fb368d2d5e7753adc96d98833ecbb6f76e0e5e2ebbcedb5cc65da260d1dae56`. This is still a debug build, not production signing or a target-TV performance result.
+- No Pi calls, viewing-state mutation, service disruption, physical-TV work or AVD restart was needed. Instrumentation used only the existing guarded `finesse-tv` AVD and local synthetic media; its temporary fixture server/reverse mapping were removed.
+- **Still open, next:** durable per-profile playback checkpoints/report outbox with an explicit acknowledgement/reconciliation policy, exact safe navigation restoration, and a repeatable local performance harness/baseline. Reporting remains memory-only: failed acknowledgements, overload skips, logout and process death may lose unsynchronized progress. Do not promise crash-safe/offline progress or measured latency/jank improvements from this bounded-queue slice.
+- The user subsequently requested commit and push. These source/test changes and the earlier PC/AVD-first documentation are included in this checkpoint; the previously local `a19aecf` is also in the requested push. Use Git history and origin state to verify the final commit/push result rather than historical uncommitted notes.
+
+## Latest workflow decision: PC/AVD first, 2026-11-03
+
+The user wants further performance and UX work developed and tested here before moving to the physical TV. Recorded the [PC/AVD-first workflow](TV_FIRST.md#pcavd-first-development-and-validation), with matching agent instructions and [measurement policy](PERFORMANCE.md).
+
+- Continue continuity, native UX, state/recovery, integration, resource and performance work using this PC, the existing AVD and local fault injection. Physical-TV access is not a prerequisite.
+- Develop → automate → visually inspect/interact → stress-test → benchmark locally, then perform a physical-TV release checkpoint.
+- Do not disrupt Pi services to simulate outages. Local test servers are tooling, not a Finesse product backend.
+- Local results cannot establish target-TV hardware decoding, HDR/display behavior, audible audio/A/V sync, real remote/CEC/sleep behavior or actual TV performance. Keep those release gates explicit.
+- This is documentation of the agreed workflow, not implementation or new validation of the pending continuity/performance capabilities. The preceding source/recovery work is committed as `a19aecf`; this workflow documentation is a subsequent change.
+
 ## Review, failure scenarios and state machines, 2026-11-03
 
 The user requested re-verification/fixes and a commit, then explicitly added offline/timeouts, close/resume/crash scenarios and an inventory of implicit state machines. This section supersedes earlier counts, hashes and uncommitted-status notes below.
@@ -115,7 +140,7 @@ Latest successful full command:
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=~/Android/Sdk ./gradlew :shared:jvmTest :apps:tv:testDebugUnitTest :apps:tv:assembleDebug :apps:tv:lintDebug --no-daemon
 ```
 
-**Current: 47 shared + 50 native JVM/Robolectric + six real AVD tests; APK/instrumentation assembly and lint passed.** Latest logs: `artifacts/gradle-reverify.log` and `artifacts/player-integration/instrumentation.log`. The earlier subtitle-only run is `artifacts/gradle-subtitles.log`. Prior completed-status validation: `artifacts/gradle-completed-request.log`. Prior tracking validation: `artifacts/gradle-tracking-tests.log`. Tests cover origin/credential isolation, owned identity/hash matching, cookie renewal, no false Ready at 100%, stale time retention, IMDb identity, metadata partial failures, cache isolation/bounds and native input/remaining-bytes/stale-rate UI.
+**Current: 47 shared + 62 native JVM/Robolectric + six real AVD tests; APK/instrumentation assembly and lint passed.** Latest logs: `artifacts/gradle-playback-reports-full.log` and `artifacts/player-integration-playback-reports.log`. The prior review log is `artifacts/gradle-reverify.log`. The earlier subtitle-only run is `artifacts/gradle-subtitles.log`. Prior completed-status validation: `artifacts/gradle-completed-request.log`. Prior tracking validation: `artifacts/gradle-tracking-tests.log`. Tests cover origin/credential isolation, owned identity/hash matching, cookie renewal, no false Ready at 100%, stale time retention, IMDb identity, metadata partial failures, cache isolation/bounds and native input/remaining-bytes/stale-rate UI.
 
 Actual native images were opened, including `artifacts/emulator/documentary-journey-complete.png`, live search, Sahara playback and native fixture transfer/stale screens. Changed native captures are under `artifacts/native/`. Browser `npm run feedback` passed earlier in this session; preview was generated, not hand-edited. Native changes after that are covered by native tests, not browser proof.
 

@@ -4,9 +4,12 @@ import android.os.Looper
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import dev.finesse.core.*
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -30,6 +33,10 @@ class LibraryRecoveryTest {
     private lateinit var store: MemorySession
     @Volatile private var mode = "online"
     private val posts = AtomicInteger()
+    private val reportGate = CountDownLatch(1)
+    private val reportRequests = CopyOnWriteArrayList<RecordedRequest>()
+    @Volatile private var holdReports = false
+    @Volatile private var authenticatedViewer = "viewer"
 
     private class MemorySession(@Volatile var value: Session?) : SessionPersistence {
         override fun read() = value
@@ -46,6 +53,14 @@ class LibraryRecoveryTest {
                 val url = request.requestUrl!!
                 val path = url.encodedPath
                 if (path == "/Sessions/Logout" || path.endsWith("/auth/logout")) return MockResponse().setResponseCode(204)
+                if (path == "/Sessions/Playing" || path.startsWith("/Sessions/Playing/")) {
+                    reportRequests += request
+                    if (holdReports && !reportGate.await(5, TimeUnit.SECONDS)) return MockResponse().setResponseCode(504)
+                    return MockResponse().setResponseCode(204)
+                }
+                if (path == "/Items/movie/PlaybackInfo") return json(
+                    """{"PlaySessionId":"fixture-play","MediaSources":[{"Id":"fixture-source","SupportsDirectPlay":true}]}"""
+                )
                 if (path.endsWith("/auth/me")) return json("""{"id":7,"jellyfinUserId":"viewer"}""")
                 if (path.endsWith("/movie/42")) {
                     val existing = if (posts.get() == 0) "[]" else """[{"id":33,"status":2,"type":"movie","requestedBy":{"id":7}}]"""
@@ -60,7 +75,7 @@ class LibraryRecoveryTest {
                 if (mode == "timeout") return json(items("Delayed")).setHeadersDelay(20, TimeUnit.SECONDS)
                 if (mode == "partial" && (path.endsWith("/Resume") || url.queryParameter("Filters") != null))
                     return MockResponse().setResponseCode(500)
-                if (path == "/Users/AuthenticateByName") return json("""{"AccessToken":"fixture-viewer","User":{"Id":"viewer","Name":"Fixture"}}""")
+                if (path == "/Users/AuthenticateByName") return json("""{"AccessToken":"fixture-$authenticatedViewer","User":{"Id":"$authenticatedViewer","Name":"Fixture"}}""")
                 if (path.endsWith("/auth/jellyfin")) return json("""{"id":7,"jellyfinUserId":"viewer"}""")
                     .addHeader("Set-Cookie", "connect.sid=fixture; Path=/; HttpOnly").setHeadersDelay(600, TimeUnit.MILLISECONDS)
                 if (path == "/Items") {
@@ -92,6 +107,7 @@ class LibraryRecoveryTest {
     }
 
     @After fun teardown() {
+        reportGate.countDown()
         owner.clear()
         app.client.close()
         app.metadata.close()
@@ -242,6 +258,62 @@ class LibraryRecoveryTest {
         assertEquals(100L, model.state.value.request!!.transfer!!.checkedAt)
         assertTrue(model.state.value.request!!.progressStale)
         assertNull(model.state.value.request!!.jellyfinItemId)
+    }
+
+    @Test fun slowPlaybackReportingCoalescesRealTransportEventsAndSendsTheExactFinalStop() {
+        val model = model()
+        ready(model)
+        model.play(model.state.value.items.first())
+        await("Playback negotiation did not finish") { model.state.value.playback != null && !model.state.value.busy }
+        val p = model.state.value.playback!!
+        holdReports = true
+        model.report(p, 0, false, "Playing")
+        await("Start report never reached HTTP") { reportRequests.size == 1 }
+        repeat(2_000) { model.report(p, 10_000L + it, it % 2 == 0, "Playing/Progress") }
+        model.closePlayer(1_234)
+        assertEquals(1, reportRequests.size)
+        holdReports = false
+        reportGate.countDown()
+        await("Final stop never reached HTTP") { reportRequests.size >= 2 }
+        assertEquals(listOf("/Sessions/Playing", "/Sessions/Playing/Stopped"), reportRequests.map { it.requestUrl!!.encodedPath })
+        val body = FinesseJson.parseToJsonElement(reportRequests.last().body.clone().readUtf8()).jsonObject
+        assertEquals(12_340_000L, body["PositionTicks"]!!.jsonPrimitive.long)
+        assertTrue(body["IsPaused"]!!.jsonPrimitive.boolean)
+        assertEquals("fixture-source", body["MediaSourceId"]!!.jsonPrimitive.content)
+        assertEquals("fixture-play", body["PlaySessionId"]!!.jsonPrimitive.content)
+        assertTrue(reportRequests.all { it.getHeader("X-Emby-Token") == "fixture-viewer" })
+        assertNull(model.state.value.playback)
+        assertEquals(12_340_000L, model.state.value.resume.first().resumeTicks)
+    }
+
+    @Test fun logoutDiscardsQueuedPlaybackReportsAndOldCallbacksCannotUseTheNextViewersSession() {
+        val model = model()
+        ready(model)
+        model.play(model.state.value.items.first())
+        await("Playback negotiation did not finish") { model.state.value.playback != null && !model.state.value.busy }
+        val old = model.state.value.playback!!
+        holdReports = true
+        model.report(old, 0, false, "Playing")
+        await("Start report never reached HTTP") { reportRequests.size == 1 }
+        model.report(old, 8_000, true, "Playing/Progress")
+        model.closePlayer(8_000)
+        model.signOut()
+        await("Sign out did not finish") { !model.state.value.busy && model.state.value.session == null }
+        holdReports = false
+        reportGate.countDown()
+        authenticatedViewer = "other"
+        model.login(server.url("/").toString(), "Other", "fixture-password")
+        await("Next viewer did not sign in") { model.state.value.session?.userId == "other" && !model.state.value.busy }
+        model.report(old, 9_000, false, "Playing")
+        model.report(old, 9_000, false, "Playing/Progress")
+        model.play(old.item)
+        await("New viewer playback did not negotiate") { model.state.value.playback != null && !model.state.value.busy }
+        val current = model.state.value.playback!!
+        model.report(current, 0, false, "Playing")
+        await("New viewer report never reached HTTP") { reportRequests.size >= 2 }
+        assertEquals(2, reportRequests.size)
+        assertEquals(listOf("fixture-viewer", "fixture-other"), reportRequests.map { it.getHeader("X-Emby-Token") })
+        assertTrue(reportRequests.all { it.requestUrl!!.encodedPath == "/Sessions/Playing" })
     }
 
     @Test fun transportDoesNotRepostAfterTheServerDropsARequestAcknowledgement() = runBlocking {

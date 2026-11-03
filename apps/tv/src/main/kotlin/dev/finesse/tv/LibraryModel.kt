@@ -103,10 +103,7 @@ class LibraryModel @JvmOverloads constructor(
     private var deviceId = ""
     private var playJob: Job? = null
     private var nextEpisodeJob: Job? = null
-    private var reportJob: Job? = null
-    private var progressReport: Job? = null
-    private val reporting = CoroutineScope(viewModelScope.coroutineContext +
-        SupervisorJob(viewModelScope.coroutineContext[Job]))
+    private var reports: PlaybackReports? = null
 
     private fun profileKey(s: Session): String =
         MessageDigest.getInstance("SHA-256")
@@ -599,26 +596,14 @@ class LibraryModel @JvmOverloads constructor(
         position: Long,
         paused: Boolean,
         event: String,
-        urgent: Boolean = false,
     ) {
-        val s = mutable.value.session ?: return
-        if (event == "Playing/Progress" && progressReport?.isActive == true && !urgent) return
-        val previous = reportJob
-        val task =
-            reporting.launch(Dispatchers.IO) {
-                try {
-                    previous?.join()
-                    ensureActive()
-                    if (!isCurrent(s)) return@launch
-                    api.report(s, p, position, paused, event)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    /* Reporting failure must not interrupt media playback. */
-                }
-            }
-        reportJob = task
-        if (event == "Playing/Progress") progressReport = task
+        val current = mutable.value
+        val s = current.session ?: return
+        if (!viewModelScope.isActive || current.playback !== p || current.playbackEnded || p.server != s.server) return
+        val sender = reports ?: PlaybackReports(viewModelScope) { report ->
+            api.report(report.session, report.playback, report.positionMs, report.paused, report.event)
+        }.also { reports = it }
+        sender.offer(s, p, position, paused, event)
     }
 
     fun finishPlayback(playback: Playback, positionMs: Long) {
@@ -686,9 +671,8 @@ class LibraryModel @JvmOverloads constructor(
         searchJob?.cancel()
         catalogJob?.cancel()
         requestsJob?.cancel()
-        reporting.coroutineContext.cancelChildren()
-        reportJob = null
-        progressReport = null
+        reports?.close()
+        reports = null
         val lease = cacheLease
         lease?.let(cache::invalidate)
         cacheLease = null

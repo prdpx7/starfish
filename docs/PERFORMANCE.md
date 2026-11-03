@@ -39,7 +39,23 @@ The user approved better caching and purge behavior, not a larger frontend or a 
 - No networking, disk reads, JSON parsing or bitmap work on the main thread. Lazy rows/grids retain stable focus and avoid expensive per-frame allocation.
 - Stop obsolete requests, polling, sessions and player resources on lifecycle transitions. Do not keep hidden players or duplicate HTTP clients alive.
 
+## Bounded playback reporting
+
+Implemented on 2026-11-03 in `PlaybackReports.kt`, used by `LibraryModel.report` and the native player (S07 / F02, F08, F10 / N18).
+
+- One coroutine sends one HTTP request at a time. A conflated wake signal does not allocate a new job per pause, resume or heartbeat.
+- Keep at most four pending session records, plus the in-flight request. Each record retains Start, one latest progress value and optional Stop. Playing URLs/headers remain memory-only.
+- Coalesce pause/resume and periodic progress into the same latest-value slot. Arrival order wins, not maximum position: an intentional rewind must survive.
+- Stop supersedes unsent progress and follows any in-flight request. It retains the exact final position; a newer session cannot overtake it.
+- On rapid player replacement, close a previously started session using its last observed position if no explicit Stop arrived. At capacity, discard the oldest entirely unsent intermediate session, including its Start/Stop together. Preserve the Stop for any already-dispatched Start; do not invent successful delivery for skipped sessions.
+- Ignore progress/Stop before actual playback Start, duplicate Start/Stop and callbacks from a replaced player. Logout discards queued work and cancels the sender; ViewModel disposal cancels it through structured concurrency. A request already received by the server cannot be undone by cancellation.
+- Reporting failures do not interrupt video and are not automatically retried. This is **not a durable outbox**: crashes, logout, skipped sessions and failed acknowledgements can lose unsynchronized progress. Jellyfin remains authoritative; durable checkpoints and cross-device conflict handling remain follow-up work.
+
+Deterministic stress tests cover 10,000 pause/resume updates and 1,000 rapid title changes. Real Ktor/OkHttp tests exercise a blocked report, 2,000 coalesced updates, the exact final Stop and viewer changes. These establish ordering/bounds under those scenarios, not measured TV latency or crash durability. See [failure validation](FAILURE_VALIDATION.md).
+
 ## Measurement and gates
+
+Follow the [PC/AVD-first workflow](TV_FIRST.md#pcavd-first-development-and-validation). Build the measurement harness, investigate bottlenecks and compare changes locally first; do not block continuity, native UX or performance development on physical-TV access. Record PC/AVD configuration, build type, content and network conditions, and compare equivalent runs. Emulator results establish local behavior and regressions, not achieved physical-TV latency, decoder support or frame pacing. Hardware-specific validation remains a release checkpoint.
 
 Capture release/profileable builds on the actual TV: cold/warm startup, time to first useful cached/live content, input-to-focus latency, frame-time/jank distribution during rapid D-pad scrolling, heap/GC, request counts/bytes, artwork decode work, playback startup/seek/rebuffer and decoder choice. Use Android tracing/profiling, Macrobenchmark/Baseline Profiles and frame instrumentation where supported. Establish repeatable corpora and network conditions before comparing changes.
 

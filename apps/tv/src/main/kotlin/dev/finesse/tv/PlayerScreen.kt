@@ -128,7 +128,6 @@ fun PlayerScreen(state: LibraryState, model: LibraryModel) {
                             player.currentPosition.coerceAtLeast(0),
                             !playWhenReady,
                             "Playing/Progress",
-                            urgent = true,
                         )
                 }
 
@@ -147,7 +146,6 @@ fun PlayerScreen(state: LibraryState, model: LibraryModel) {
                             player.currentPosition.coerceAtLeast(0),
                             true,
                             "Playing/Progress",
-                            urgent = true,
                         )
                     error =
                         "Playback stopped (${exception.errorCodeName}). Try again or choose a compatible stream. Your position is preserved."
