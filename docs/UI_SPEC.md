@@ -131,7 +131,7 @@ No autoplaying trailers by default. Poster emphasis may scale artwork approximat
 | C35 Preview scenario controls | Disclosed “Try a different outcome”, visibly sample-only | Deterministic fixture transitions; never call real services; absent/disabled in production mode |
 | C36 Player surface | Media fills viewport with restrained overlay controls | Loading, playing, paused, seeking, buffering, track change, ended, error; simulation clearly labeled until real playback exists |
 | C37 Transport/seek controls | Play/pause, seek bar/time, rewind, close/back | Remote-friendly, accessible value labels, bounded seeking; persistence follows actual player time |
-| C38 Track picker | Available audio/subtitle tracks, language, forced/SDH labels where known | Distinguish preference from actual track; include subtitle Off; unavailable language explains fallback |
+| C38 Track picker | Available audio/subtitle tracks, language, forced/SDH labels where known | Distinguish preference from actual track; include subtitle Off; unavailable language explains fallback. Native external text comes from Jellyfin's selected source and delivery URL, not a separate subtitle service; advanced forced-track presentation/global preference editing remain outstanding. |
 | C39 Next-episode prompt | Next episode title/countdown with Play/Cancel | Only for authorized available next episode; honor autoplay; missing next episode opens request path |
 | C40 Settings row | Label, brief consequence, current value/control | Persist per user; accessible switch/select; report save failure without losing the previous value |
 | C41 Toast/status announcement | Short nonblocking outcome near safe edge | Auto-dismiss, accessible live region, no focus theft; critical failures remain on screen; do not use toast as sole error explanation |
@@ -149,7 +149,7 @@ Native implementations may split these into smaller code units, but must preserv
 
 Use C01–C14, C26 and C41. Header overlays hero artwork on large screens; mobile has bottom navigation. Default order: featured title; Continue watching if nonempty; request strip if relevant; curated/discovery rows; My List if nonempty; Ready to play. Rows can vary with real library data but user continuity must remain easy to find.
 
-Hero has one short description, enough metadata to make a choice and at most two prominent actions. Do not place setup cards or technical service status in the hero. If recommendations fail, show available library rows rather than an entirely broken home. If the library is empty, show discovery and a clear explanation, not fake playable media.
+Hero has one short description, enough metadata to make a choice and at most two prominent actions. Do not place setup cards or technical service status in the hero. If recommendations fail, show available library rows rather than an entirely broken home. If the library is confirmed empty, show discovery and a clear explanation, not fake playable media. An empty failed fetch is **unavailable**, not proof of an empty library. Preserve saved rows with their original checked time and a contextual Retry when refresh fails.
 
 ### S02 Discover/search
 
@@ -189,7 +189,7 @@ Use C40/C04. Personal options: subtitle preference, audio preference, autoplay, 
 
 ### S09 Owner setup and diagnostics — planned
 
-Use C43. One guided connection sequence, then health checks inside Finesse. Validate server reachability, authentication, version support, user mapping, request permissions and storage/path compatibility. Show which service failed and its consequence. No blanket “connected” label when only one endpoint responded. Sensitive configuration remains server-side. Read-only diagnostics precede service mutations.
+Use C43. One guided connection sequence, then health checks inside Finesse. Validate server reachability, authentication, version support, user mapping, request permissions and storage/path compatibility. Show which service failed and its consequence. No blanket “connected” label when only one endpoint responded. User-supplied service credentials stay encrypted and profile-scoped in platform secure storage, never plaintext SQLite or diagnostics; no credentials are embedded in the APK. Read-only diagnostics precede service mutations. Current alpha connection forms do not satisfy the planned phone-assisted pairing requirement.
 
 ### S10 TV pairing — planned
 

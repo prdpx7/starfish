@@ -40,6 +40,10 @@ These four documents specify what to build. Current screenshots demonstrate an i
 
 [Android TV alpha status and build instructions](IMPLEMENTATION_STATUS.md).
 
+[Implicit state-machine inventory](STATE_MACHINES.md): 36 native/shared regions, seven browser-reference regions, transitions, ownership and open risks.
+
+[Offline, timeout, close/resume and crash validation](FAILURE_VALIDATION.md): tested outcomes, reproducible native fault fixtures and remaining recovery gaps.
+
 ## Supporting references
 
 - [API inventory and gaps](API_AUDIT.md)

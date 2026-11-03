@@ -2,6 +2,7 @@
 
 package dev.finesse.tv
 
+import android.view.View
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -18,21 +19,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
-import java.io.IOException
 import kotlinx.coroutines.delay
-import okhttp3.HttpUrl.Companion.toHttpUrl
 
 @Composable
 fun PlayerScreen(state: LibraryState, model: LibraryModel) {
@@ -42,56 +35,14 @@ fun PlayerScreen(state: LibraryState, model: LibraryModel) {
     var error by remember(playback) { mutableStateOf<String?>(null) }
     var playing by remember(playback) { mutableStateOf(false) }
     var playerView by remember(playback) { mutableStateOf<PlayerView?>(null) }
+    var controlsVisible by remember(playback) { mutableStateOf(false) }
+    var subtitlesFailed by remember(playback) { mutableStateOf(false) }
     var autoplayCancelled by remember(playback) { mutableStateOf(false) }
     var autoplayAttempted by remember(playback) { mutableStateOf(false) }
     var countdown by remember(playback) { mutableStateOf<Int?>(null) }
     val player =
         remember(playback) {
-            ExoPlayer.Builder(context)
-                .setMediaSourceFactory(
-                    DefaultMediaSourceFactory(
-                        OkHttpDataSource.Factory(
-                                (context.applicationContext as FinesseApplication)
-                                    .transport
-                                    .newBuilder()
-                                    .addNetworkInterceptor { chain ->
-                                        val source = playback.url.toHttpUrl()
-                                        val target = chain.request().url
-                                        if (
-                                            target.scheme != source.scheme ||
-                                                target.host != source.host ||
-                                                target.port != source.port
-                                        )
-                                            throw IOException(
-                                                "Media requested an unexpected origin"
-                                            )
-                                        chain.proceed(chain.request())
-                                    }
-                                    .build()
-                            )
-                            .setDefaultRequestProperties(playback.headers)
-                    )
-                )
-                .setAudioAttributes(AudioAttributes.DEFAULT, true)
-                .setHandleAudioBecomingNoisy(true)
-                .build()
-                .apply {
-                    setMediaItem(
-                        MediaItem.Builder()
-                            .setUri(playback.url)
-                            .setMediaId(playback.item.id)
-                            .setMediaMetadata(
-                                MediaMetadata.Builder()
-                                    .setTitle(playback.item.name)
-                                    .setDisplayTitle(playback.item.title)
-                                    .build()
-                            )
-                            .build()
-                    )
-                    seekTo(playback.item.resumeTicks / 10_000)
-                    prepare()
-                    playWhenReady = true
-                }
+            playback.createPlayer(context, (context.applicationContext as FinesseApplication).transport)
         }
     val retryFocus = remember(playback) { FocusRequester() }
     val close = { model.closePlayer(player.currentPosition.coerceAtLeast(0)) }
@@ -153,6 +104,7 @@ fun PlayerScreen(state: LibraryState, model: LibraryModel) {
     DisposableEffect(player, lifecycle) {
         var started = false
         var stopped = false
+        val recovery = SubtitleRecovery(playback, player) { subtitlesFailed = true }
         val mediaSession = MediaSession.Builder(context, player).build()
         val listener =
             object : Player.Listener {
@@ -188,6 +140,7 @@ fun PlayerScreen(state: LibraryState, model: LibraryModel) {
                 }
 
                 override fun onPlayerError(exception: PlaybackException) {
+                    if (recovery.recover(exception)) return
                     if (started && !stopped)
                         model.report(
                             playback,
@@ -204,10 +157,14 @@ fun PlayerScreen(state: LibraryState, model: LibraryModel) {
             if (event == Lifecycle.Event.ON_STOP) player.pause()
         }
         player.addListener(listener)
+        player.addAnalyticsListener(recovery)
         lifecycle.lifecycle.addObserver(observer)
+        player.prepare()
+        player.playWhenReady = lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         onDispose {
             lifecycle.lifecycle.removeObserver(observer)
             player.removeListener(listener)
+            player.removeAnalyticsListener(recovery)
             mediaSession.release()
             player.release()
         }
@@ -231,10 +188,21 @@ fun PlayerScreen(state: LibraryState, model: LibraryModel) {
             },
             modifier = Modifier.fillMaxSize(),
             update = {
+                playerView = it
+                it.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+                    controlsVisible = visibility == View.VISIBLE
+                })
                 it.player = player
                 it.keepScreenOn = playing
             },
         )
+        if (controlsVisible && error == null && !state.playbackEnded) {
+            val notice = if (subtitlesFailed) "Subtitles could not be loaded. Video continues without them. Reopen playback to retry subtitles."
+                else playback.subtitleNotice
+            notice?.let {
+                Text(it, modifier = Modifier.fillMaxWidth().background(Color(0xDF141414)).padding(horizontal = 40.dp, vertical = 16.dp))
+            }
+        }
         if (state.playbackEnded)
             PlaybackEndPanel(
                 title = playback.item.title,

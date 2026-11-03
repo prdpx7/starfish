@@ -79,7 +79,10 @@ data class LibraryState(
     val connectionMessage: String? = null,
 )
 
-class LibraryModel(application: Application) : AndroidViewModel(application) {
+class LibraryModel @JvmOverloads constructor(
+    application: Application,
+    private val store: SessionPersistence = SessionStore(application),
+) : AndroidViewModel(application) {
     private val app = application as FinesseApplication
     private val api by lazy { app.jellyfin }
     private val seerr by lazy { app.seerr }
@@ -88,7 +91,6 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
     private var authJob: Job? = null
     private var catalogJob: Job? = null
     private var requestsJob: Job? = null
-    private val store = SessionStore(app)
     private val mutable = MutableStateFlow(LibraryState())
     val state = mutable.asStateFlow()
     private var loadJob: Job? = null
@@ -103,6 +105,8 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
     private var nextEpisodeJob: Job? = null
     private var reportJob: Job? = null
     private var progressReport: Job? = null
+    private val reporting = CoroutineScope(viewModelScope.coroutineContext +
+        SupervisorJob(viewModelScope.coroutineContext[Job]))
 
     private fun profileKey(s: Session): String =
         MessageDigest.getInstance("SHA-256")
@@ -182,6 +186,7 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                         }
                 }
             val session = store.read()
+            ensureActive()
             mutable.update {
                 it.copy(
                     booting = false,
@@ -215,8 +220,10 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                 if (seerrUrl.isNotBlank()) try {
                     session = seerr.login(session, seerrUrl, user, password)
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     warning = "Library connected. ${failureMessage(e)}"
                 }
+                ensureActive()
                 store.save(session)
                 cacheLease = cache.activate(session)
                 mutable.update {
@@ -304,7 +311,7 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                         mutable.update { it.copy(cached = it.items.isNotEmpty()) }
                     }
                 } finally {
-                    if (isCurrent(s)) mutable.update { it.copy(loading = false) }
+                    if (isActive) mutable.update { if (it.session == s) it.copy(loading = false) else it }
                 }
             }
     }
@@ -326,9 +333,9 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 } catch (e: Exception) {
-                    fail(e)
+                    if (isCurrent(s)) fail(e)
                 } finally {
-                    mutable.update { it.copy(loading = false) }
+                    if (isActive) mutable.update { if (it.session == s) it.copy(loading = false) else it }
                 }
             }
     }
@@ -354,8 +361,9 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                     .items
                     .sortedWith(compareBy<Season> { it.number ?: Int.MAX_VALUE }.thenBy { it.name })
             val first = seasons.firstOrNull { (it.number ?: 0) > 0 } ?: seasons.firstOrNull()
+            currentCoroutineContext().ensureActive()
             mutable.update { state ->
-                if (state.series?.id == item.id)
+                if (state.session == session && state.series?.id == item.id)
                     state.copy(
                         series = SeriesDetails(item.id, seasons, first?.id, loading = first != null)
                     )
@@ -381,12 +389,14 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                     check(series.type == "Series") {
                         "This episode's series is not available to your profile."
                     }
+                    ensureActive()
+                    if (!isCurrent(session)) return@launch
                     mutable.update { it.copy(selected = series, series = SeriesDetails(series.id)) }
                     loadSeries(session, series)
                 } catch (e: Exception) {
-                    fail(e)
+                    if (isCurrent(session)) fail(e)
                 } finally {
-                    mutable.update { it.copy(busy = false) }
+                    if (isActive) mutable.update { if (it.session == session) it.copy(busy = false) else it }
                 }
             }
     }
@@ -457,9 +467,10 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
             }
             if (page.items.isEmpty() && page.total > start)
                 error("Jellyfin returned an empty episode page. Try again.")
+            currentCoroutineContext().ensureActive()
             mutable.update { state ->
                 val series = state.series
-                if (series?.id != seriesId || series.seasonId != seasonId) state
+                if (state.session != session || series?.id != seriesId || series.seasonId != seasonId) state
                 else
                     state.copy(
                         series =
@@ -517,14 +528,16 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch(Dispatchers.IO) {
                 try {
                     val playback = api.playback(session, item, app.profile, compatible, sourceId)
+                    ensureActive()
+                    if (!isCurrent(session)) return@launch
                     mutable.update {
                         it.copy(playback = playback, playbackEnded = false, nextEpisode = null)
                     }
                     refreshNextEpisode()
                 } catch (e: Exception) {
-                    fail(e)
+                    if (isCurrent(session)) fail(e)
                 } finally {
-                    mutable.update { it.copy(busy = false) }
+                    if (isActive) mutable.update { if (it.session == session) it.copy(busy = false) else it }
                 }
             }
     }
@@ -592,9 +605,11 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
         if (event == "Playing/Progress" && progressReport?.isActive == true && !urgent) return
         val previous = reportJob
         val task =
-            viewModelScope.launch(Dispatchers.IO) {
+            reporting.launch(Dispatchers.IO) {
                 try {
                     previous?.join()
+                    ensureActive()
+                    if (!isCurrent(s)) return@launch
                     api.report(s, p, position, paused, event)
                 } catch (e: CancellationException) {
                     throw e
@@ -671,6 +686,9 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
         searchJob?.cancel()
         catalogJob?.cancel()
         requestsJob?.cancel()
+        reporting.coroutineContext.cancelChildren()
+        reportJob = null
+        progressReport = null
         val lease = cacheLease
         lease?.let(cache::invalidate)
         cacheLease = null
@@ -729,12 +747,13 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
         cache.invalidate(lease)
         mutable.update { it.copy(busy = true) }
         viewModelScope.launch(Dispatchers.IO) {
-            cache.purge(lease)
+            val purged = cache.purge(lease)
             if (!isCurrent(s)) return@launch
             cacheLease = cache.activate(s)
             loadedAt = 0; requestsAt = 0; catalogAt = 0; catalogQuery = null
-            mutable.update { it.copy(items = emptyList(), resume = emptyList(), catalog = emptyList(), requests = emptyList(), cached = false, cachedAt = null, catalogCachedAt = null, requestsCachedAt = null, busy = false) }
-            refresh(force = true)
+            mutable.update { it.copy(items = emptyList(), resume = emptyList(), favorites = emptyList(), catalog = emptyList(), requests = emptyList(), cached = false, cachedAt = null, catalogCachedAt = null, requestsCachedAt = null, busy = false,
+                error = if (purged) null else "The metadata cache could not be cleared. Live library access is still available.") }
+            if (purged) refresh(force = true)
         }
     }
 
@@ -965,11 +984,14 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                 if (isCurrent(s)) {
                     fail(e)
                     handleSeerrFailure(s, e)
-                    mutable.update { if (it.request?.id == request.id) it.copy(request = request.copy(
-                        stage = if (request.transfer != null) request.stage else "unknown", progressStale = request.transfer != null,
-                        jellyfinItemId = null, jellyfinSourceId = null,
-                        steps = request.steps.map { step -> if (step.id == "request") step.copy(status = "unavailable", detail = "Seerr could not be refreshed. Showing the last confirmed observations.") else step },
-                    )) else it }
+                    mutable.update { state ->
+                        val last = state.request
+                        if (last?.id == request.id) state.copy(request = last.copy(
+                            stage = if (last.transfer != null) last.stage else "unknown", progressStale = last.transfer != null,
+                            jellyfinItemId = null, jellyfinSourceId = null,
+                            steps = last.steps.map { step -> if (step.id == "request") step.copy(status = "unavailable", detail = "Seerr could not be refreshed. Showing the last confirmed observations.") else step },
+                        )) else state
+                    }
                 }
             }
         }
@@ -1000,6 +1022,8 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
             mutable.update { it.copy(busy = true) }
             try {
                 val data = api.favorite(s, item)
+                ensureActive()
+                if (!isCurrent(s)) return@launch
                 val changed = item.copy(userData = data)
                 mutable.update { current ->
                     current.copy(
@@ -1041,14 +1065,16 @@ class LibraryModel(application: Application) : AndroidViewModel(application) {
                             app.profile,
                             sourceId = request.jellyfinSourceId,
                         )
+                    ensureActive()
+                    if (!isCurrent(session)) return@launch
                     mutable.update {
                         it.copy(playback = playback, playbackEnded = false, nextEpisode = null)
                     }
                     refreshNextEpisode()
                 } catch (e: Exception) {
-                    fail(e)
+                    if (isCurrent(session)) fail(e)
                 } finally {
-                    mutable.update { it.copy(busy = false) }
+                    if (isActive) mutable.update { if (it.session == session) it.copy(busy = false) else it }
                 }
             }
     }

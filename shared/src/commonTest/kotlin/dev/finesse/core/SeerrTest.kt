@@ -104,6 +104,95 @@ class SeerrTest {
         } finally { client.close() }
     }
 
+    @Test fun completedRequestKeepsItsJourneyAndCannotBePostedOrDeclaredPlayableAgain() = runTest {
+        var writes = 0
+        val completed = request(status = 5, availability = 5)
+        val client = HttpClient(MockEngine { r ->
+            when {
+                r.method == HttpMethod.Post -> { writes++; error("A completed request must not be submitted again") }
+                r.url.encodedPath.endsWith("/auth/me") -> respond(me, headers = json)
+                r.url.encodedPath.endsWith("/user/7/requests") -> respond("""{"results":[$completed]}""", headers = json)
+                r.url.encodedPath.endsWith("/request/10") -> respond(completed, headers = json)
+                r.url.encodedPath.endsWith("/movie/123") -> respond(
+                    """{"id":123,"title":"Arrival","mediaInfo":{"status":5,"requests":[$completed]}}""", headers = json)
+                else -> error("Unexpected request")
+            }
+        }) { finesseDefaults() }
+        try {
+            val api = Seerr(client)
+            val page = api.requests(session).items.single()
+            val selected = api.ownedRequest(session, page.id)
+            assertEquals("available_unconfirmed", page.stage)
+            assertEquals("available_unconfirmed", selected.stage)
+            assertTrue(selected.evidence.single().contains("marks this request complete"))
+            assertNull(selected.percent)
+            assertNull(selected.jellyfinItemId)
+            assertNull(selected.jellyfinSourceId)
+            assertTrue(selected.allowedActions.isEmpty())
+            val journey = RequestTracking(BackendClients(client)).observe(session, selected, null, 1_000)
+            assertEquals("done", journey.steps.first().status)
+            assertEquals("available_unconfirmed", journey.stage)
+            assertEquals("waiting", journey.steps.last().status)
+            assertNull(journey.jellyfinItemId)
+            val detail = api.detail(session, CatalogTitle(123, "Arrival", "movie"))
+            assertEquals(10, detail.requestId)
+            assertEquals(RequestReceipt(10, 5), api.request(session, detail, emptyList()))
+            assertEquals(0, writes)
+        } finally { client.close() }
+    }
+
+    @Test fun discoveryCannotInferRequestOwnershipFromMissingIdentityFields() = runTest {
+        val ownerless = request(status = 5).replace("\"requestedBy\":{\"id\":7},", "")
+        val client = HttpClient(MockEngine {
+            respond("""{"results":[{"id":123,"title":"Arrival","mediaType":"movie","mediaInfo":{"requests":[$ownerless]}}]}""", headers = json)
+        }) { finesseDefaults() }
+        try {
+            assertNull(Seerr(client).discover(session, "Arrival").items.single().requestId)
+        } finally { client.close() }
+    }
+
+    @Test fun anotherProfilesCompletedRequestCannotBeBorrowedOrDuplicated() = runTest {
+        var writes = 0
+        val completed = request(owner = 8, status = 5, availability = 5)
+        val client = HttpClient(MockEngine { r ->
+            when {
+                r.method == HttpMethod.Post -> { writes++; error("Do not submit a duplicate") }
+                r.url.encodedPath.endsWith("/auth/me") -> respond(me, headers = json)
+                else -> respond("""{"id":123,"title":"Arrival","mediaInfo":{"requests":[$completed]}}""", headers = json)
+            }
+        }) { finesseDefaults() }
+        try {
+            val api = Seerr(client)
+            val detail = api.detail(session, CatalogTitle(123, "Arrival", "movie"))
+            assertNull(detail.requestId)
+            assertFailsWith<SeerrException> { api.request(session, detail, emptyList()) }
+            assertEquals(0, writes)
+        } finally { client.close() }
+    }
+
+    @Test fun requestLifecycleDoesNotConfuseCatalogAvailabilityWithApprovalOrReadiness() = runTest {
+        var lifecycle = 1
+        val client = HttpClient(MockEngine { r ->
+            when {
+                r.url.encodedPath.endsWith("/auth/me") -> respond(me, headers = json)
+                r.url.encodedPath.endsWith("/request/10") -> respond(request(status = lifecycle, availability = 5), headers = json)
+                else -> respond("""{"id":123,"title":"Arrival"}""", headers = json)
+            }
+        }) { finesseDefaults() }
+        try {
+            val api = Seerr(client)
+            for ((status, stage) in mapOf(1 to "approval", 2 to "available_unconfirmed", 3 to "denied",
+                4 to "failed", 5 to "available_unconfirmed", 99 to "unknown")) {
+                lifecycle = status
+                val result = api.ownedRequest(session, 10)
+                assertEquals(stage, result.stage, "Request lifecycle $status must remain distinct from media status 5")
+                assertNull(result.jellyfinItemId)
+                assertNull(result.percent)
+                if (status !in setOf(2, 5)) assertFalse(result.evidence.single().contains("Seerr approved"))
+            }
+        } finally { client.close() }
+    }
+
     @Test fun oneUnavailableSynopsisDoesNotEraseOwnedRequestStatuses() = runTest {
         val second = request(id = 11).replace("\"tmdbId\":123", "\"tmdbId\":124")
         val client = HttpClient(MockEngine { r ->

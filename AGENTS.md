@@ -31,6 +31,7 @@ The first four documents are the canonical product specification. The API audit 
 - A download at 100% is not ready to play. An empty queue does not mean no torrent was found. A request is not a successful download. Missing observations mean unknown, not failure.
 - Keep sample/live state unambiguous. Never invent live progress, speed, ETA, popularity, quality, subtitle availability or diagnostic evidence.
 - Jellyfin supplies viewer identity; use the same credentials for Seerr's supported Jellyfin sign-in. Additional services use their own configurable auth. Never embed keys in the APK or put credentials in plaintext SQLite; protect user-supplied service secrets in platform secure storage, scoped to the profile. Do not confuse owner-level service access with viewer permissions or bypass Seerr's request policy. Saving to My List does not request or download anything.
+- Jellyfin delivers both video and subtitles. Consume its negotiated source/track metadata and subtitle endpoints with viewer authentication. Do not add a separate subtitle delivery service or read the Pi filesystem; missing-track acquisition is a separate capability, not a reason to duplicate existing automation.
 - Native playback must be tested on the actual devices. Do not assume the Pi can transcode arbitrary formats.
 
 ## How to perform a UI task

@@ -111,6 +111,31 @@ data class MediaSource(
     @SerialName("SupportsDirectStream") val directStream: Boolean = false,
     @SerialName("TranscodingUrl") val transcodingUrl: String? = null,
     @SerialName("RequiredHttpHeaders") val headers: Map<String, String> = emptyMap(),
+    @SerialName("MediaStreams") val streams: List<MediaStream> = emptyList(),
+    @SerialName("DefaultSubtitleStreamIndex") val defaultSubtitleIndex: Int? = null,
+)
+
+@Serializable
+data class MediaStream(
+    @SerialName("Index") val index: Int = -1,
+    @SerialName("Type") val type: String = "",
+    @SerialName("Codec") val codec: String = "",
+    @SerialName("Language") val language: String? = null,
+    @SerialName("DisplayTitle") val displayTitle: String = "",
+    @SerialName("DeliveryMethod") val deliveryMethod: String? = null,
+    @SerialName("DeliveryUrl") val deliveryUrl: String? = null,
+    @SerialName("IsForced") val forced: Boolean = false,
+    @SerialName("IsHearingImpaired") val hearingImpaired: Boolean = false,
+)
+
+data class SubtitleTrack(
+    val index: Int,
+    val url: String,
+    val mimeType: String,
+    val label: String,
+    val language: String? = null,
+    val forced: Boolean = false,
+    val hearingImpaired: Boolean = false,
 )
 
 @Serializable
@@ -127,6 +152,10 @@ data class Playback(
     val playSessionId: String,
     val headers: Map<String, String>,
     val method: String,
+    val subtitles: List<SubtitleTrack> = emptyList(),
+    val defaultSubtitleIndex: Int? = null,
+    val subtitleNotice: String? = null,
+    val server: String,
 )
 
 enum class AcquisitionStage {

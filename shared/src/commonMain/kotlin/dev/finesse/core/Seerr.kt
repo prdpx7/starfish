@@ -56,7 +56,7 @@ class SeerrException(message: String, val expired: Boolean = false) : IllegalSta
         mappedLibraryId = mediaInfo?.jellyfinMediaId,
         imdbId = imdbId,
         requestId = mediaInfo?.requests?.firstOrNull {
-            it.requestedBy?.id == userId && !it.is4k && it.status in setOf(1, 2, 4)
+            userId != null && it.requestedBy?.id == userId && !it.is4k && it.status in setOf(1, 2, 4, 5)
         }?.id,
     )
 }
@@ -192,14 +192,21 @@ class Seerr(private val client: HttpClient) {
             r.status == 1 -> "approval"
             r.status == 3 -> "denied"
             r.status == 4 -> "failed"
-            r.status != 2 -> "unknown"
+            r.status !in setOf(2, 5) -> "unknown"
             availability in setOf(4, 5) -> "available_unconfirmed"
             availability == 3 -> "acquiring"
             else -> "requested"
         }
         return RequestStatus(
             r.id, r.media.tmdbId, r.type, title.name, title.overview, stage,
-            evidence = listOf("Seerr reports approval and catalog availability. Downstream services are checked separately when connected."),
+            evidence = listOf(when (r.status) {
+                1 -> "Seerr is waiting for approval. Acquisition has not been approved."
+                2 -> "Seerr approved this request. Transfer, import and Jellyfin availability are checked separately."
+                3 -> "Seerr reports that this request was declined."
+                4 -> "Seerr reports that this request failed. Check the request before retrying."
+                5 -> "Seerr marks this request complete. A playable source must still be confirmed under your Jellyfin profile."
+                else -> "Seerr returned an unrecognized request status. Approval and completion are unconfirmed."
+            }),
             updatedAt = r.updatedAt, requestedAt = r.createdAt, posterPath = title.posterPath,
             seasons = r.seasons.map { it.seasonNumber }.distinct().sorted(),
             is4k = r.is4k, tvdbId = r.media.tvdbId, imdbId = title.imdbId, metadataUnavailable = metadataUnavailable,
@@ -241,7 +248,7 @@ class Seerr(private val client: HttpClient) {
     }
 
     private fun existing(s: Session, title: SeerrTitle, type: String, seasons: List<Int>): SeerrRequest? {
-        val active = title.mediaInfo?.requests.orEmpty().filter { !it.is4k && it.status in setOf(1, 2, 4) }
+        val active = title.mediaInfo?.requests.orEmpty().filter { !it.is4k && it.status in setOf(1, 2, 4, 5) }
         val own = active.firstOrNull {
             it.requestedBy?.id == s.seerrUserId && (type == "movie" || it.seasons.map { s -> s.seasonNumber }.containsAll(seasons))
         }

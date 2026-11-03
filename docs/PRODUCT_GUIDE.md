@@ -65,14 +65,14 @@ Use correct service names in setup and diagnostics: Jellyfin, Jellyseerr/Seerr, 
 - Radarr handles movie acquisition/import; Sonarr handles series/episode acquisition/import.
 - Prowlarr supplies configured indexer access. The library manager evaluates release acceptability.
 - qBittorrent transfers the selected download onto the Pi.
-- Bazarr handles subtitle acquisition where configured. Jellyfin must then expose a usable subtitle track to playback.
+- Jellyfin delivers both video and subtitles to Finesse. Use its negotiated media source and authenticated subtitle endpoints. Existing automation may obtain subtitle files, but Finesse does not require a separate subtitle service or access the Pi filesystem. Missing-track acquisition is distinct from delivery and must use verified, viewer-authorized capabilities.
 - The Finesse client owns the unified experience, correlation, normalized presentation, local bookmarks/preferences and understandable updates. Local SQLite is not a replacement backend, and optional cross-device features must use verified existing capabilities.
 
 Finesse must not independently create the same media request in Seerr, Radarr and qBittorrent. Submitting once and observing the resulting workflow avoids duplicate downloads and inconsistent permissions.
 
 ## 6. Scope and implementation truth
 
-**Present now:** browser reference plus an Android TV alpha, shared KMP code and a superseded experimental Node service. The TV app now accesses Jellyfin and Seerr directly and uses bounded client-local SQLite metadata caching; the experimental service is not required. Additional service-specific authentication/configuration and direct arr/downloader progress remain outstanding. See [implementation status](IMPLEMENTATION_STATUS.md) for built features, build instructions and unverified/device-dependent behavior. Some native paths use real service contracts, but successful fixture tests do not prove end-to-end compatibility with every installed service.
+**Present now:** browser reference plus an Android TV alpha, shared KMP code and a superseded experimental Node service. The TV app now accesses Jellyfin and Seerr directly and uses bounded client-local SQLite metadata caching; the experimental service is not required. Optional encrypted Radarr/Prowlarr/qBittorrent connections and direct movie transfer/import tracking are implemented. Full per-query diagnostics, in-app recovery, Sonarr tracking and subtitle acquisition remain outstanding. See [implementation status](IMPLEMENTATION_STATUS.md) for built features, build instructions and unverified/device-dependent behavior. Some native paths use real service contracts, but successful fixture tests do not prove end-to-end compatibility with every installed service.
 
 The browser's titles, recommendations, diagnostic scenarios and hero ranking remain fixtures. They must never silently replace real failures in the native app. Production still needs physical-device validation, complete acquisition/subtitle/recovery coverage, pairing, notifications and distribution work.
 

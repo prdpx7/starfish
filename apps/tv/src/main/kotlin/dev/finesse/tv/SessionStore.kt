@@ -13,7 +13,13 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.serialization.encodeToString
 
-class SessionStore(private val context: Context) {
+interface SessionPersistence {
+    fun read(): Session?
+    fun save(session: Session)
+    fun clear()
+}
+
+class SessionStore(private val context: Context) : SessionPersistence {
     private val preferences by lazy {
         context.getSharedPreferences("session", Context.MODE_PRIVATE)
     }
@@ -35,7 +41,7 @@ class SessionStore(private val context: Context) {
             }
     }
 
-    fun read(): Session? {
+    override fun read(): Session? {
         val value = preferences.getString("encrypted", null) ?: return null
         return try {
             val parts = value.split(':')
@@ -54,7 +60,7 @@ class SessionStore(private val context: Context) {
         }
     }
 
-    fun save(session: Session) {
+    override fun save(session: Session) {
         val cipher =
             Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val value =
@@ -69,7 +75,7 @@ class SessionStore(private val context: Context) {
         }
     }
 
-    fun clear() {
+    override fun clear() {
         preferences.edit().clear().commit()
     }
 }

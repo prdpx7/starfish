@@ -222,16 +222,16 @@ class Jellyfin(private val client: HttpClient) {
                     ?: error(
                         "This format cannot be played directly on this TV. A compatible stream is not available."
                     )
-        val address = if (path.startsWith('/')) s.server + path else path
-        val builder = URLBuilder(address)
-        for (name in listOf("api_key", "access_token", "token")) builder.parameters.remove(name)
-        val url = builder.buildString()
-        require(
-            Url(url).host == Url(s.server).host &&
-                Url(url).port == Url(s.server).port &&
-                Url(url).protocol == Url(s.server).protocol
-        ) {
-            "The server returned a stream on an unexpected origin."
+        val url = jellyfinStreamUrl(s.server, if (direct) s.server + path else path)
+        val textStreams = source.streams.filter { it.type == "Subtitle" }
+        val subtitles = textStreams.take(64).mapNotNull { it.subtitle(s.server) }.distinctBy { it.index }
+        val subtitleNotice = when {
+            textStreams.isEmpty() -> "Jellyfin has no subtitle tracks for this source."
+            textStreams.any { it.deliveryMethod == "External" && subtitles.none { subtitle -> subtitle.index == it.index } } ->
+                "Some subtitle tracks cannot be offered by this client. Other tracks and video are still available."
+            textStreams.any { it.deliveryMethod == "Encode" } ->
+                "Some subtitles require a server-compatible stream rather than local text rendering."
+            else -> null
         }
         return Playback(
             item,
@@ -240,6 +240,7 @@ class Jellyfin(private val client: HttpClient) {
             info.sessionId,
             source.headers + mapOf("X-Emby-Token" to s.token),
             if (direct) "Direct play" else "Server-compatible stream",
+            subtitles, source.defaultSubtitleIndex, subtitleNotice, server = s.server,
         )
     }
 

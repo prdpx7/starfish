@@ -32,14 +32,16 @@ http
           path,
         );
       const native =
-        /^\/artifacts\/native\/(review\.html|(?:connect-tv|home-tv|request-import-failed-tv|request-processing-tv|request-stale-tv|settings-720p-tv|settings-1080p-tv|discovery-partial-tv|catalog-requested-tv|series-tv|series-error-tv|next-episode-tv|next-unavailable-tv|next-failed-tv|catalog-unconfirmed-tv|catalog-available-tv)\.png)$/.test(
+        /^\/artifacts\/native\/(review\.html|(?:connect-tv|home-tv|home-offline-empty-tv|home-offline-saved-tv|request-import-failed-tv|request-processing-tv|request-stale-tv|request-downloading-tv|request-transfer-stale-tv|request-completed-unverified-tv|settings-720p-tv|settings-1080p-tv|discovery-partial-tv|catalog-requested-tv|series-tv|series-error-tv|next-episode-tv|next-unavailable-tv|next-failed-tv|catalog-unconfirmed-tv|catalog-available-tv)\.png)$/.test(
           path,
         );
+      const live = /^\/artifacts\/emulator\/(subtitles-final-clean|subtitles-final-picker|subtitles-final-off-checked|subtitles-missing-documentary)\.png$/.test(path);
       const apk = path === "/downloads/finesse-tv-debug.apk";
       if (apk) path = "/artifacts/downloads/finesse-tv-debug.apk";
       if (
         !review &&
         !native &&
+        !live &&
         !apk &&
         path !== "/" &&
         !/^\/(src|public)\/[a-zA-Z0-9_./-]+$/.test(path)

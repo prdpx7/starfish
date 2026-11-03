@@ -1,6 +1,6 @@
 # Finesse navigation, workflows and state rules
 
-Canonical behavior specification. Read [product principles](PRODUCT_GUIDE.md) and [UI specification](UI_SPEC.md) first. The latest [client-only architecture decision](CLIENT_ARCHITECTURE.md) supersedes references here to a Finesse backend, server-owned integration routes and backend bookmark/notification storage. Preserve the user journeys and permission rules through direct existing-service APIs and client-local SQLite. The native client now accesses Jellyfin/Seerr directly; deeper arr/downloader integration and service-specific auth configuration remain separate outstanding work. Routes below describe intended app destinations, not working HTTP endpoints unless explicitly marked current.
+Canonical behavior specification. Read [product principles](PRODUCT_GUIDE.md) and [UI specification](UI_SPEC.md) first. The latest [client-only architecture decision](CLIENT_ARCHITECTURE.md) supersedes references here to a Finesse backend, server-owned integration routes and backend bookmark/notification storage. Preserve the user journeys and permission rules through direct existing-service APIs and client-local SQLite. The native client now accesses Jellyfin/Seerr directly, with optional encrypted Radarr/Prowlarr/qBittorrent configuration and movie transfer/import tracking. Fine-grained search diagnostics, authorized recovery, Sonarr and subtitle acquisition remain outstanding; see [implementation status](IMPLEMENTATION_STATUS.md). Routes below describe intended app destinations, not working HTTP endpoints unless explicitly marked current.
 
 ## 1. Navigation map and route inventory
 
@@ -155,11 +155,11 @@ The browser mock uses a series-level progress entry and simulated episodes. The 
 2. Apply the user's preference only if a matching supported track exists; otherwise disclose the chosen fallback.
 3. Offer available tracks with language, forced/SDH and codec information only where useful. Include subtitle Off.
 4. On change, apply through the player/renegotiation path and preserve position. Save preference separately from the title-specific track choice.
-5. If the desired subtitle is missing, offer an authorized subtitle request via Bazarr where configured, with job status.
-6. Map the item to the appropriate Radarr/Sonarr/Bazarr ID; fetch subtitles, refresh/discover Jellyfin tracks and confirm the usable result.
+5. Jellyfin delivers both video and subtitles. Read its negotiated subtitle delivery URLs and authenticate using the current viewer. Do not require a separate subtitle service or fetch media files directly from the Pi filesystem.
+6. If the desired subtitle is missing, explain that Jellyfin has not exposed it. A future acquisition action may use Jellyfin's supported provider APIs only when configured and permitted for that viewer. Confirm the exact item/episode/source and fresh Jellyfin tracks before reporting success; do not compete with existing subtitle automation.
 7. Provider quota, no match, sync mismatch and unsupported subtitle formats have distinct outcomes. Continue video with a clear fallback option where possible.
 
-Text subtitle selection may avoid Pi burn-in transcoding; never promise that every ASS/PGS track can be rendered directly on every client. The mock changes labels/preferences only.
+Text subtitle selection may avoid Pi burn-in transcoding; never promise that every ASS/PGS track can be rendered directly on every client. The mock changes labels/preferences only. The native client now consumes Jellyfin's external SRT/WebVTT/ASS/SSA delivery metadata, applies the source's viewer-specific default index and offers Media3 track selection plus Off. SRT rendering, Off/re-enable and position-preserving changes were tested in the AVD using Sahara while video stayed DirectPlay. Missing tracks are explained without blocking video. Separate global preference editing, advanced forced-track presentation, image-subtitle renegotiation and provider acquisition remain unfinished.
 
 ### F10 — Network loss, stale state and resume
 
@@ -169,6 +169,8 @@ Text subtitle selection may avoid Pi burn-in transcoding; never promise that eve
 4. Player handles transient interruptions according to the media engine and bounded retry policy; do not fabricate play progress while buffering.
 5. On reconnect, revalidate identity and reconcile current service state before changing availability or reenabling a destructive action.
 6. Conflicting observations use documented authority/freshness rules. Do not let a delayed old response move a ready request backwards.
+
+Current native validation: offline/refused/timeout responses retain permitted cached rows and original timestamps; an empty failed fetch says unavailable, not empty. Foreground non-player return refreshes under the existing successful-load throttle. Requests retains its page across ordinary background return. Actual force-stop and a controlled app crash retain encrypted sign-in but cold-relaunch Home, not the exact prior destination. There is no durable local playback journal/report outbox, so unsent progress is not crash-safe. See [failure validation](FAILURE_VALIDATION.md) and the [state-machine inventory](STATE_MACHINES.md). These are implementation limits, not weaker target requirements.
 
 ### F11 — Notification and deep-link entry
 
@@ -185,7 +187,7 @@ Text subtitle selection may avoid Pi burn-in transcoding; never promise that eve
 3. Test reachability, credentials, versions and permissions independently; display scoped results.
 4. Confirm root folders, download categories, bind mounts/path mappings, free space and import permissions on the Pi/NVMe.
 5. Verify a client-reachable media URL from phone and TV, not merely a server-to-server URL.
-6. Keep credentials server-side, mask secrets in diagnostics and allow revocation.
+6. Keep user-supplied service credentials in encrypted, profile-scoped platform storage, not plaintext SQLite. Never embed keys in the APK; mask diagnostics and allow revocation.
 7. For repairs, explain the exact intended action and consequence; preserve existing media and service policy.
 8. Return to the original request/viewing task after setup or repair.
 

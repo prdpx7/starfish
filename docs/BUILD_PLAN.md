@@ -6,7 +6,7 @@ Canonical implementation sequence. The user asked for the interface/mock first, 
 
 The user's [client-only architecture decision](CLIENT_ARCHITECTURE.md) supersedes the separate Finesse service and server-route proposals below. The Pi's existing Jellyfin/Seerr/arr services are the backend. Implement direct integrations in Kotlin and bounded client SQLite state. All edits, builds, tests and artifact generation happen on the development machine, not the Pi. Server-specific phases and routes below are historical planning, not authorization to add a Finesse backend.
 
-Current slice: direct viewer-scoped Seerr integration replaced `FinesseService`; bounded SQLite metadata caching is implemented. See [implementation status](IMPLEMENTATION_STATUS.md) for verified tests and outstanding live-device evidence. Next: Android TV virtual-device validation on the development PC, then small direct arr/downloader clients with configurable encrypted service-specific authentication, without bypassing Seerr request policy.
+Current slice: direct viewer-scoped Seerr integration replaced `FinesseService`; bounded SQLite caching, encrypted downstream connections and direct movie transfer/import tracking are implemented. A real authorized movie request reached import, Jellyfin readiness and emulator playback. Completed Seerr status 5 is recognized without implying playback readiness or submitting duplicates. Jellyfin-delivered external text subtitles now reach Media3; SRT, Off/re-enable and seek were checked in the AVD with DirectPlay video. Missing-track/provider acquisition and broader subtitle compatibility remain separate gates. See [implementation status](IMPLEMENTATION_STATUS.md) for verified tests and the remaining search/recovery, series, subtitle and physical-device gates. The [state-machine audit](STATE_MACHINES.md) maps current ownership/transitions; the [failure matrix](FAILURE_VALIDATION.md) records offline, timeout, cancellation, subtitle faults and controlled process-death checks without claiming crash-safe unsent progress or full destination restoration.
 
 ## 1. Current repository map
 
@@ -151,7 +151,7 @@ Exit: an authorized test movie can be requested and played entirely through Fine
 
 1. Add Sonarr series/season/episode identity and mixed-availability aggregation.
 2. Preserve distinct episode progress, request scope, next-up and autoplay behavior.
-3. Add Bazarr language/job handling and ID mapping, followed by Jellyfin track discovery.
+3. Consume Jellyfin-delivered subtitle tracks alongside video. Add missing-language/provider handling through verified, viewer-authorized Jellyfin capabilities, without requiring another subtitle service or duplicating existing automation.
 4. Test missing tracks, fallback audio, subtitle provider errors and position preservation during changes.
 5. Synchronize preferences and bookmarks per user through the backend; use Jellyfin as playback progress authority.
 6. Verify cross-device handoff and conflict handling, including interrupted/offline sessions.

@@ -15,11 +15,16 @@ import okhttp3.OkHttpClient
 
 class FinesseApplication : Application(), ImageLoaderFactory {
     val transport by lazy {
-        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            .retryOnConnectionFailure(false).build()
     }
     val client by lazy {
         HttpClient(OkHttp) {
-            engine { preconfigured = transport }
+            engine {
+                preconfigured = transport
+                // Ktor's engine defaults otherwise re-enable retries on the preconfigured client.
+                config { retryOnConnectionFailure(false) }
+            }
             finesseDefaults()
         }
     }

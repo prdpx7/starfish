@@ -117,6 +117,31 @@ class TvScreensTest {
     }
 
     @Test
+    fun offlineWithoutSavedRowsDoesNotClaimTheLibraryIsEmpty() {
+        val state = LibraryState(booting = false,
+            session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device"),
+            error = "Couldn’t reach your library. Check the Pi connection, then try again.")
+        render { FinesseContent(state, model) }
+        compose.onNodeWithText("Your library is unavailable").assertIsDisplayed()
+        compose.onNodeWithText("Your library is empty").assertDoesNotExist()
+        compose.onNodeWithText("Refresh library").assertIsDisplayed()
+        capture("home-offline-empty-tv")
+    }
+
+    @Test
+    fun offlineWithSavedRowsKeepsBrowsingAndShowsTheOriginalObservationTime() {
+        val state = LibraryState(booting = false,
+            session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device"),
+            items = listOf(MediaItem("movie", "Saved fixture movie")), cached = true, cachedAt = 1_700_000_000_000,
+            error = "Couldn’t reach your library. Check the Pi connection, then try again.")
+        render { FinesseContent(state, model) }
+        compose.onNodeWithText("Saved library · checked ${metadataTime(1_700_000_000_000)}").assertIsDisplayed()
+        compose.onNodeWithText("Your library is empty").assertDoesNotExist()
+        compose.onAllNodesWithText("Saved fixture movie").assertCountEquals(2)
+        capture("home-offline-saved-tv")
+    }
+
+    @Test
     fun seriesShowsSelectedSeasonAndKeepsEpisodeIdentity() {
         val series =
             MediaItem(
@@ -411,6 +436,20 @@ class TvScreensTest {
         compose.onNodeWithText("Requests").assertIsDisplayed()
         compose.onNodeWithText("Recently added").assertExists()
         capture("home-tv")
+    }
+
+    @Test
+    fun completedSeerrRequestConfirmsOnlyTheRequestUntilJellyfinIsVerified() {
+        val request = RequestStatus(33, 123, "movie", "Fixture documentary", stage = "available_unconfirmed",
+            steps = listOf(JourneyStep("request", "done", "Seerr approved and saved this request")),
+            evidence = listOf("Seerr marks this request complete. A playable source must still be confirmed under your Jellyfin profile."))
+        render { RequestJourney(LibraryState(booting = false, request = request), model) }
+        compose.onNodeWithText("Check library availability").assertIsDisplayed()
+        compose.onNodeWithText("Request received · Seerr · Confirmed", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Play now", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("% downloaded", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Check again").assertIsEnabled()
+        capture("request-completed-unverified-tv")
     }
 
     @Test

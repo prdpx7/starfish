@@ -125,9 +125,14 @@ internal class MetadataCache(
     }
 
     @Synchronized
-    fun purge(lease: CacheLease) {
+    fun purge(lease: CacheLease): Boolean {
         invalidate(lease)
-        writableDatabase.delete("metadata", "scope=?", arrayOf(lease.scope))
+        return try {
+            writableDatabase.delete("metadata", "scope=?", arrayOf(lease.scope))
+            true
+        } catch (_: SQLiteException) {
+            false
+        }
     }
 
     companion object {

@@ -31,6 +31,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.*
 import coil.compose.AsyncImage
@@ -70,6 +73,12 @@ internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
     if (state.playback != null) {
         PlayerScreen(state, model)
         return
+    }
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycle, state.session?.server, state.session?.userId) {
+        if (state.session != null) lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            model.refresh()
+        }
     }
     Box(Modifier.fillMaxSize().background(Color(0xFF141414))) {
         when {
@@ -232,8 +241,9 @@ internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
                                 if (page == "My List" && state.favorites.isEmpty())
                                     item {
                                         EmptyState(
-                                            "Your list is waiting",
-                                            "Save a library title from its details. Catalog bookmarks will follow.",
+                                            if (state.error == null) "Your list is waiting" else "Your list is unavailable",
+                                            if (state.error == null) "Save a library title from its details. Catalog bookmarks will follow."
+                                            else "The server could not refresh your list. Try again when the connection is restored.",
                                         ) {
                                             model.refresh(force = true)
                                         }
@@ -241,8 +251,9 @@ internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
                                 if (page == "Home" && !state.loading && state.items.isEmpty())
                                     item {
                                         EmptyState(
-                                            "Your library is empty",
-                                            "Add media to Jellyfin, then refresh. Only your real library appears here.",
+                                            if (state.error == null) "Your library is empty" else "Your library is unavailable",
+                                            if (state.error == null) "Add media to Jellyfin, then refresh. Only your real library appears here."
+                                            else "The server could not load your library. Try again when the connection is restored.",
                                         ) {
                                             model.refresh(force = true)
                                         }
