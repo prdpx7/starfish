@@ -33,6 +33,12 @@ class LibraryRecoveryTest {
     private lateinit var store: MemorySession
     @Volatile private var mode = "online"
     private val posts = AtomicInteger()
+    private val logoutRequests = AtomicInteger()
+    private val lookupGate = CountDownLatch(1)
+    private val searchGate = CountDownLatch(1)
+    private val lookupRequests = CopyOnWriteArrayList<String>()
+    private val searchRequests = AtomicInteger()
+    private val catalogRequests = AtomicInteger()
     private val reportGate = CountDownLatch(1)
     private val reportRequests = CopyOnWriteArrayList<RecordedRequest>()
     @Volatile private var holdReports = false
@@ -51,16 +57,33 @@ class LibraryRecoveryTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val url = request.requestUrl!!
-                val path = url.encodedPath
-                if (path == "/Sessions/Logout" || path.endsWith("/auth/logout")) return MockResponse().setResponseCode(204)
+                val rawPath = url.encodedPath
+                val path = rawPath.removePrefix("/jellyfin")
+                if (rawPath.startsWith("/connect/")) return json("""{"protocol":1,"userId":"viewer","userName":"Fixture","token":"${"p".repeat(43)}","jellyfinPath":"/jellyfin","seerrPath":"/seerr","seerrUserId":7,"seerrCookie":"connect.sid=${"p".repeat(43)}"}""")
+                if (path == "/Users/Me") return json("""{"Id":"viewer"}""")
+                if (path == "/Sessions/Logout" || path.endsWith("/auth/logout")) {
+                    logoutRequests.incrementAndGet()
+                    return MockResponse().setResponseCode(204)
+                }
                 if (path == "/Sessions/Playing" || path.startsWith("/Sessions/Playing/")) {
                     reportRequests += request
                     if (holdReports && !reportGate.await(5, TimeUnit.SECONDS)) return MockResponse().setResponseCode(504)
                     return MockResponse().setResponseCode(204)
                 }
-                if (path == "/Items/movie/PlaybackInfo") return json(
+                if (path == "/Shows/series/Episodes") {
+                    val id = url.queryParameter("StartItemId")!!
+                    lookupRequests += id
+                    if (id == "episode-1") lookupGate.await(5, TimeUnit.SECONDS)
+                    return json("""{"Items":[],"TotalRecordCount":0}""")
+                }
+                if (path.endsWith("/PlaybackInfo")) return json(
                     """{"PlaySessionId":"fixture-play","MediaSources":[{"Id":"fixture-source","SupportsDirectPlay":true}]}"""
                 )
+                if (path == "/seerr/api/v1/search") {
+                    catalogRequests.incrementAndGet()
+                    searchGate.await(5, TimeUnit.SECONDS)
+                    return json("""{"results":[],"page":1,"totalPages":1,"totalResults":0}""")
+                }
                 if (path.endsWith("/auth/me")) return json("""{"id":7,"jellyfinUserId":"viewer"}""")
                 if (path.endsWith("/movie/42")) {
                     val existing = if (posts.get() == 0) "[]" else """[{"id":33,"status":2,"type":"movie","requestedBy":{"id":7}}]"""
@@ -80,6 +103,10 @@ class LibraryRecoveryTest {
                     .addHeader("Set-Cookie", "connect.sid=fixture; Path=/; HttpOnly").setHeadersDelay(600, TimeUnit.MILLISECONDS)
                 if (path == "/Items") {
                     val query = url.queryParameter("SearchTerm")
+                    if (query == "held") {
+                        searchRequests.incrementAndGet()
+                        searchGate.await(5, TimeUnit.SECONDS)
+                    }
                     return json(items(query ?: "Fixture movie")).apply {
                         if (query == "old" || mode == "delayed") setBodyDelay(250, TimeUnit.MILLISECONDS)
                     }
@@ -108,10 +135,29 @@ class LibraryRecoveryTest {
 
     @After fun teardown() {
         reportGate.countDown()
+        lookupGate.countDown()
+        searchGate.countDown()
         owner.clear()
         app.client.close()
         app.metadata.close()
         server.shutdown()
+    }
+
+    @Test fun privateUrlEnrollmentPersistsTheVerifiedSessionAndLogoutDoesNotRevokeSharedServices() {
+        store.value = null
+        val model = model()
+        await("Signed-out boot did not finish") { !model.state.value.booting }
+        val secret = "s".repeat(43)
+        model.connectProxy(server.url("/connect/$secret").toString())
+        ready(model)
+        val session = store.value!!
+        assertEquals(server.url("/").toString().trimEnd('/'), session.proxyOrigin)
+        assertTrue(session.seerrConnected)
+        assertFalse(FinesseJson.encodeToString(Session.serializer(), session).contains(secret))
+        model.signOut()
+        await("Proxy sign out did not finish") { !model.state.value.busy && model.state.value.session == null }
+        assertNull(store.value)
+        assertEquals(0, logoutRequests.get())
     }
 
     @Test fun coldOfflineFailureRetainsSignInAndCanRetryWithoutAnEmptyLibraryClaim() {
@@ -187,6 +233,49 @@ class LibraryRecoveryTest {
         assertNull(store.value)
         assertTrue(model.state.value.items.isEmpty())
         assertTrue(model.state.value.error.orEmpty().contains("session expired"))
+    }
+
+    @Test fun retryingTheSameSearchKeepsLoadingUntilTheReplacementFinishes() {
+        val model = model()
+        ready(model)
+        model.search("held")
+        await("First search never started") { searchRequests.get() == 1 }
+        model.search("held")
+        await("Replacement search never started") { searchRequests.get() == 2 }
+        assertTrue("Cancelled search cleared its replacement's loading state", model.state.value.searching)
+        searchGate.countDown()
+        await("Replacement search never completed") { !model.state.value.searching && model.state.value.search.isNotEmpty() }
+        model.search("")
+        assertFalse(model.state.value.searching)
+        assertTrue(model.state.value.search.isEmpty())
+    }
+
+    @Test fun retryingTheSameCatalogSearchKeepsLoadingUntilTheReplacementFinishes() {
+        store.value = store.value!!.copy(seerrUrl = store.value!!.server + "/seerr", seerrCookie = "connect.sid=fixture", seerrUserId = 7)
+        val model = model()
+        ready(model)
+        model.discover("held", force = true)
+        await("First catalog search never started") { catalogRequests.get() == 1 }
+        model.discover("held", force = true)
+        await("Replacement catalog search never started") { catalogRequests.get() == 2 }
+        assertTrue("Cancelled catalog search cleared its replacement's loading state", model.state.value.searching)
+        searchGate.countDown()
+        await("Replacement catalog search never completed") { !model.state.value.searching }
+        assertNull(model.state.value.catalogError)
+    }
+
+    @Test fun replacingPlaybackCancelsThePreviousEpisodesLookupAndStartsItsOwn() {
+        val model = model()
+        ready(model)
+        val first = MediaItem("episode-1", "First", type = "Episode", seriesId = "series", season = 1, episode = 1)
+        model.play(first)
+        await("First lookup never started") { lookupRequests.contains(first.id) && !model.state.value.busy }
+        val second = first.copy(id = "episode-2", name = "Second", episode = 2)
+        model.play(second)
+        await("Replacement lookup was blocked by the old episode") { lookupRequests.contains(second.id) }
+        await("Replacement lookup did not finish") { model.state.value.nextEpisode?.loading == false }
+        lookupGate.countDown()
+        assertEquals(second.id, model.state.value.nextEpisode!!.currentId)
     }
 
     @Test fun cancelledSearchCannotOverwriteTheNewerQuery() {

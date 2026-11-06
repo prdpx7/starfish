@@ -1,4 +1,29 @@
-# Client-only architecture
+# Finesse connection architecture
+
+User decision, 2026-11-06. This supersedes the earlier requirement to prohibit a Finesse backend. The project name remains **Finesse**.
+
+## Two connection modes
+
+- **Simple mode:** enter one private Finesse connection URL. The owner configures existing service addresses and links an existing viewer on the backend. The TV does not ask for service URLs, usernames or passwords. The URL enrolls a client with opaque proxy credentials; it is itself a credential.
+- **Advanced mode:** individual service addresses and authentication remain configurable. Existing direct Kotlin service clients remain useful and keep their API contracts.
+
+The first backend implementation is [the Go proxy](../services/proxy/README.md) in `services/proxy/`, initially integrating Jellyfin and Seerr. It preserves their API paths and payload formats under `/jellyfin` and `/seerr`, so domain adapters do not need a separate parallel API implementation. Jellyfin remains authoritative for identity/library/playback/subtitles, and Seerr for requests, approval and policy. The proxy uses the linked viewer's own sessions, not an administrator key impersonating viewers.
+
+Owner configuration for Radarr, Prowlarr, qBittorrent and other supported services belongs in the eventual common configuration model. These services are optional. Their current direct client features remain implemented; corresponding Go proxy adapters are not implemented yet. Do not claim generic forwarding is a completed permissions-aware adapter for every downstream service.
+
+## Implemented boundary
+
+The Go backend now implements viewer linking/identity verification, encrypted token/cookie storage, private URL bootstrap and streaming Jellyfin/Seerr proxy routes. It has no third-party Go dependencies. Individual logout cannot revoke the shared linked viewer sessions; clients discard their own proxy access locally. Per-device tokens/revocation and multiple linked profiles remain follow-up work.
+
+**The TV app now has One URL and Configure services modes.** URL enrollment verifies Jellyfin and Seerr identities before persisting an encrypted proxy session. Advanced direct setup remains available. The private URL is never a saved cache key. Existing encrypted native sessions and direct integrations are preserved. The old Node service remains historical, with no automatic revival or deployment.
+
+All editing, tests and builds remain on this development PC, including cross-compiling the Pi binary. The user authorized deployment to the Pi alongside the existing services. The proxy is now running there as a restricted Docker container; see [deployment details](PROXY_DEPLOYMENT.md). Existing Pi services and their media/settings remain intact.
+
+The previous client-only decision below is retained as history and current direct-client implementation evidence. Its prohibitions on a backend and deployment no longer apply to the new user-authorized optional proxy. Its requirements for viewer permissions, secure storage, bounded caching and honest observations still apply.
+
+---
+
+# Historical client-only decision
 
 User decision, 2026-11-01. This supersedes earlier plans to require a separate Finesse backend.
 

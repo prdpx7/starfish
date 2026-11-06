@@ -1,5 +1,7 @@
 # Finesse product principles
 
+Current architecture decision (2026-11-06): support an optional Go proxy for one-private-URL setup alongside advanced direct service configuration. Jellyfin and Seerr are the first backend integrations. See [current connection architecture](CLIENT_ARCHITECTURE.md). Earlier client-only prohibitions below are historical; the product/permission rules still apply.
+
 Status: canonical product intent. Read with [UI specification](UI_SPEC.md), [flows and states](FLOWS_AND_STATES.md) and [build plan](BUILD_PLAN.md). Documented 2026-11-01.
 
 ## 1. What we are building

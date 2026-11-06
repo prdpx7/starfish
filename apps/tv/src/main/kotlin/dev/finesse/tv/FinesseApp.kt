@@ -1,6 +1,7 @@
 package dev.finesse.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -271,63 +272,50 @@ internal fun FinesseContent(state: LibraryState, model: LibraryModel) {
 
 @Composable
 private fun ConnectScreen(state: LibraryState, model: LibraryModel) {
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 800
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    // Enrollment URLs grant access; keep them out of saved instance state and metadata caches.
+    var connection by remember { mutableStateOf("") }
     var server by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var seerr by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    Row(
-        Modifier.fillMaxSize().padding(56.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(64.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text("finesse", color = Red, fontSize = 46.sp, fontWeight = FontWeight.ExtraBold)
-            Text(
-                "Your own\nlittle cinema.",
-                fontSize = 42.sp,
-                lineHeight = 48.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "Connect your Jellyfin library.\nYour stories. Your screen.",
-                color = Muted,
-                fontSize = 20.sp,
-            )
-            Text(
-                "Use HTTPS outside your trusted home network. HTTP credentials are sent unencrypted.",
-                color = Muted,
-                fontSize = 14.sp,
-            )
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    LaunchedEffect(advanced) { scroll.scrollTo(0); withFrameNanos {}; focus.requestFocus() }
+    Row(Modifier.fillMaxSize().padding(if (compact) 32.dp else 56.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 32.dp else 64.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
+            Text("finesse", color = Red, fontSize = if (compact) 36.sp else 46.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Your own\nlittle cinema.", fontSize = if (compact) 32.sp else 42.sp, lineHeight = if (compact) 38.sp else 48.sp, fontWeight = FontWeight.Bold)
+            Text("Your stories. Your screen.", color = Muted, fontSize = 20.sp)
+            Text("Connect with your private Finesse URL, or configure your services individually.", color = Muted, fontSize = if (compact) 14.sp else 16.sp)
         }
-        Column(Modifier.width(360.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.width(if (compact) 320.dp else 360.dp).fillMaxHeight().verticalScroll(scroll).padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Make yourself at home", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-            Input(
-                server,
-                { server = it },
-                "Server · https://jellyfin.example",
-                Modifier.fillMaxWidth().focusRequester(focus),
-            )
-            Input(user, { user = it }, "Username", Modifier.fillMaxWidth())
-            Input(password, { password = it }, "Password", Modifier.fillMaxWidth(), password = true)
-            Input(
-                seerr,
-                { seerr = it },
-                "Seerr URL (optional)",
-                Modifier.fillMaxWidth(),
-            )
-            if (state.error != null)
-                Text(state.error!!, color = Color(0xFFF2A3A3), fontSize = 15.sp)
-            Button(
-                onClick = {
-                    model.login(server, user, password, seerr)
-                    password = ""
-                },
-                enabled = !state.busy && server.isNotBlank() && user.isNotBlank(),
-            ) {
-                Text(if (state.busy) "Connecting…" else "Connect library")
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = { advanced = false }, enabled = !state.busy) { Text("One URL") }
+                Button(onClick = { advanced = true }, enabled = !state.busy) { Text("Configure services") }
             }
+            if (!advanced) {
+                Input(connection, { connection = it }, "Private connection URL", Modifier.fillMaxWidth().focusRequester(focus), password = true)
+                Text("Your server connects Jellyfin and Seerr for you. Keep this URL private.", color = Muted, fontSize = 16.sp)
+                Button(onClick = { model.connectProxy(connection) }, enabled = !state.busy && connection.isNotBlank()) {
+                    Text(if (state.busy) "Connecting…" else "Connect")
+                }
+            } else {
+                Input(server, { server = it }, "Server · https://jellyfin.example", Modifier.fillMaxWidth().focusRequester(focus))
+                Input(user, { user = it }, "Username", Modifier.fillMaxWidth())
+                Input(password, { password = it }, "Password", Modifier.fillMaxWidth(), password = true)
+                Input(seerr, { seerr = it }, "Seerr URL (optional)", Modifier.fillMaxWidth())
+                Button(onClick = { model.login(server, user, password, seerr); password = "" },
+                    enabled = !state.busy && server.isNotBlank() && user.isNotBlank()) {
+                    Text(if (state.busy) "Connecting…" else "Connect library")
+                }
+            }
+            if (state.error != null) Text(state.error, color = Color(0xFFF2A3A3), fontSize = 15.sp)
+            Text("Use HTTPS outside your trusted home network.", color = Muted, fontSize = 14.sp)
         }
     }
 }

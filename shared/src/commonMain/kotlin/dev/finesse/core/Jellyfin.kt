@@ -238,7 +238,8 @@ class Jellyfin(private val client: HttpClient) {
             url,
             source.id,
             info.sessionId,
-            source.headers + mapOf("X-Emby-Token" to s.token),
+            source.headers + mapOf("X-Emby-Token" to s.token) +
+                (if (s.proxyOrigin != null) mapOf("X-Emby-Device-Id" to s.deviceId) else emptyMap()),
             if (direct) "Direct play" else "Server-compatible stream",
             subtitles, source.defaultSubtitleIndex, subtitleNotice, server = s.server,
         )
@@ -270,6 +271,12 @@ class Jellyfin(private val client: HttpClient) {
     private fun HttpRequestBuilder.authenticate(s: Session) {
         header("X-Emby-Token", s.token)
         header("Authorization", authorization(s.deviceId))
+        if (s.proxyOrigin != null) {
+            header("X-Emby-Device-Id", s.deviceId)
+            header("X-Emby-Client", "Finesse")
+            header("X-Emby-Device-Name", "Android TV")
+            header("X-Emby-Client-Version", "0.1.0")
+        }
     }
 
     private fun authorization(id: String) =

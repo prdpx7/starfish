@@ -402,9 +402,41 @@ class TvScreensTest {
     @Test
     fun signInIsExplicitAndHasNoFakeLibrary() {
         render { FinesseContent(LibraryState(booting = false), model) }
-        compose.onNodeWithText("Connect library").assertIsNotEnabled()
-        compose.onNodeWithText("Username").assertIsDisplayed()
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Private connection URL").assertIsDisplayed()
+        compose.onNodeWithText("Connect").assertIsNotEnabled()
+        compose.onNodeWithText("Username").assertDoesNotExist()
         capture("connect-tv")
+        compose.onNodeWithText("Configure services").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("Configure services").performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Username").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Connect library").performScrollTo().assertIsNotEnabled()
+        capture("connect-advanced-tv")
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land-mdpi")
+    fun privateConnectionFits720pWithVisibleFocusAndAction() {
+        render { FinesseContent(LibraryState(booting = false), model) }
+        compose.onNodeWithText("Private connection URL").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertIsFocused()
+        compose.onNodeWithText("Connect").assertIsNotEnabled()
+        capture("connect-720p-tv")
+    }
+
+    @Test
+    fun longConnectionErrorsKeepRetryReachableInBothModes() {
+        render { FinesseContent(LibraryState(booting = false, error = "A long failure explanation. ".repeat(25)), model) }
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Connect").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Configure services").performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("Configure services").performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Connect library").performScrollTo().assertIsDisplayed()
+        capture("connect-error-tv")
     }
 
     @Test

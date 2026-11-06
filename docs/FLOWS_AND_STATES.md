@@ -1,5 +1,7 @@
 # Finesse navigation, workflows and state rules
 
+Current setup direction (2026-11-06): add private-URL enrollment using the optional Go proxy; retain advanced direct connections. The first backend links Jellyfin and Seerr to the same existing viewer. The current native UI supports both modes. See [connection architecture](CLIENT_ARCHITECTURE.md).
+
 Canonical behavior specification. Read [product principles](PRODUCT_GUIDE.md) and [UI specification](UI_SPEC.md) first. The latest [client-only architecture decision](CLIENT_ARCHITECTURE.md) supersedes references here to a Finesse backend, server-owned integration routes and backend bookmark/notification storage. Preserve the user journeys and permission rules through direct existing-service APIs and client-local SQLite. The native client now accesses Jellyfin/Seerr directly, with optional encrypted Radarr/Prowlarr/qBittorrent configuration and movie transfer/import tracking. Fine-grained search diagnostics, authorized recovery, Sonarr and subtitle acquisition remain outstanding; see [implementation status](IMPLEMENTATION_STATUS.md). Routes below describe intended app destinations, not working HTTP endpoints unless explicitly marked current.
 
 ## 1. Navigation map and route inventory

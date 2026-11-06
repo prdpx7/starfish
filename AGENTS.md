@@ -2,7 +2,7 @@
 
 These instructions apply throughout this repository, regardless of agent/model. The current user's instructions take precedence. Use the same product intent, visual standards and validation process for every model; do not substitute a simpler design because of model choice.
 
-Read [the session handoff](docs/HANDOFF.md) first when resuming work; it records current runtime/build details and unfinished integration boundaries. The latest user decision is [client-only architecture](docs/CLIENT_ARCHITECTURE.md): the Pi's existing media services are the backend. Build the Kotlin client with local SQLite state, not a separate Finesse server.
+Read [the session handoff](docs/HANDOFF.md) first when resuming work; it records current runtime/build details and unfinished integration boundaries. The latest user decision is [optional proxy plus direct configuration](docs/CLIENT_ARCHITECTURE.md): a Go backend supplies one private connection URL for simple setup; advanced users can configure individual services. Jellyfin and Seerr are the first proxy integrations. Preserve Kotlin clients and local SQLite state.
 
 ## Read before changing the product
 
@@ -16,7 +16,7 @@ The first four documents are the canonical product specification. The API audit 
 
 ## Delivery and engineering decisions
 
-- Ship Android TV first. Use Kotlin Multiplatform for shared domain/data and direct existing-service API integration, Compose for TV for the interface, Media3 for playback and client-local SQLite for suitable persistent state. Phone and iOS follow. Do not add a Finesse backend. All editing/builds/tests happen on this development machine; only existing-service network calls go to the Pi at `192.168.1.20`. Read [TV-first architecture](docs/TV_FIRST.md).
+- Ship Android TV first. Use Kotlin Multiplatform for shared domain/data and direct existing-service API integration, Compose for TV for the interface, Media3 for playback and client-local SQLite for suitable persistent state. Phone and iOS follow. The user now authorizes the optional Go proxy in `services/proxy/`. All editing/builds/tests and Pi cross-compilation happen on this development machine; deployment targets must be explicit. Read [TV-first architecture](docs/TV_FIRST.md).
 - Keep functions readable and purposeful. Prefer explicit data flow and measured optimizations. Avoid speculative layers, pass-through wrappers, unused code and comments that repeat the code. Document non-obvious invariants and tradeoffs.
 - Treat latency, frame pacing, allocations, network/disk work and decoder behavior as first-class requirements. Follow [performance policy](docs/PERFORMANCE.md). Never call an app optimal without device measurements.
 - Use commit author and committer `prdpx7 <10064324+prdpx7@users.noreply.github.com>`. Verify the repository identity before committing; do not set either identity to Codex.
@@ -51,7 +51,7 @@ An automated screenshot is not visual review. A passing test suite is not proof 
 
 ## Implementation boundaries
 
-The repository contains the browser reference (`src/`), an Android TV alpha (`apps/tv/`), KMP shared code (`shared/`) and a superseded experimental service (`services/finesse/`). Do not expand or deploy that service; migrate its remaining client dependencies to existing-service APIs. Read [implementation status](docs/IMPLEMENTATION_STATUS.md) before assuming a feature is live or verified. Native builds do not establish actual TV playback or performance. `Activity` is the browser's internal page name; the user-facing label is **Requests**.
+The repository contains the browser reference (`src/`), an Android TV alpha (`apps/tv/`), KMP shared code (`shared/`) and a superseded experimental service (`services/finesse/`). Do not revive that historical service implicitly. The new optional Go proxy is in `services/proxy/`; direct API integrations remain available. Read [implementation status](docs/IMPLEMENTATION_STATUS.md) before assuming a feature is live or verified. Native builds do not establish actual TV playback or performance. `Activity` is the browser's internal page name; the user-facing label is **Requests**.
 
 `upstream/` contains research checkouts. Do not edit them to implement Finesse or run/update the user's servers just because source is available. Research default branches are not production compatibility guarantees. Use `docs/upstream-lock.json` to identify inspected revisions.
 

@@ -207,6 +207,26 @@ class LibraryModel @JvmOverloads constructor(
         }
     }
 
+    fun connectProxy(connectionUrl: String) {
+        if (mutable.value.busy || mutable.value.session != null) return
+        mutable.update { it.copy(busy = true, error = null) }
+        authJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val session = connectFinesse(app.client, connectionUrl, deviceId)
+                ensureActive()
+                store.save(session)
+                cacheLease = cache.activate(session)
+                mutable.value = LibraryState(booting = false, session = session, autoplay = readAutoplay(session))
+                loadedAt = 0
+                refresh(force = true)
+            } catch (e: Exception) {
+                fail(e)
+            } finally {
+                if (isActive) mutable.update { it.copy(busy = false) }
+            }
+        }
+    }
+
     fun login(server: String, user: String, password: String, seerrUrl: String = "") {
         if (mutable.value.busy) return
         mutable.update { it.copy(busy = true, error = null) }
@@ -512,7 +532,7 @@ class LibraryModel @JvmOverloads constructor(
                     val message = failureMessage(e)
                     if (isCurrent(s) && mutable.value.query == query) mutable.update { it.copy(librarySearchError = message) }
                 } finally {
-                    if (!s.seerrConnected && isCurrent(s)) mutable.update { if (it.query == query) it.copy(searching = false) else it }
+                    if (isActive && !s.seerrConnected && isCurrent(s)) mutable.update { if (it.query == query) it.copy(searching = false) else it }
                 }
             }
     }
@@ -527,6 +547,8 @@ class LibraryModel @JvmOverloads constructor(
                     val playback = api.playback(session, item, app.profile, compatible, sourceId)
                     ensureActive()
                     if (!isCurrent(session)) return@launch
+                    nextEpisodeJob?.cancel()
+                    nextEpisodeJob = null
                     mutable.update {
                         it.copy(playback = playback, playbackEnded = false, nextEpisode = null)
                     }
@@ -553,8 +575,9 @@ class LibraryModel @JvmOverloads constructor(
             viewModelScope.launch(Dispatchers.IO) {
                 try {
                     val continuation = api.following(session, playback.item)
+                    ensureActive()
                     mutable.update {
-                        if (it.playback == playback)
+                        if (it.session == session && it.playback === playback)
                             it.copy(
                                 nextEpisode =
                                     NextEpisodeState(
@@ -569,7 +592,7 @@ class LibraryModel @JvmOverloads constructor(
                     throw e
                 } catch (_: Exception) {
                     mutable.update {
-                        if (it.playback == playback)
+                        if (it.session == session && it.playback === playback)
                             it.copy(
                                 nextEpisode =
                                     NextEpisodeState(
@@ -683,8 +706,10 @@ class LibraryModel @JvmOverloads constructor(
             app.backends.clearDownloadSession()
             lease?.let(cache::purge)
             mutable.update { it.copy(busy = false) }
-            runCatching { seerr.logout(s) }
-            runCatching { api.logout(s) }
+            if (s.proxyOrigin == null) {
+                runCatching { seerr.logout(s) }
+                runCatching { api.logout(s) }
+            }
         }
     }
 
@@ -775,7 +800,7 @@ class LibraryModel @JvmOverloads constructor(
                     mutable.update { it.copy(catalogError = message) }
                 }
             } finally {
-                if (mutable.value.query == query) mutable.update { it.copy(searching = false) }
+                if (isActive && isCurrent(s)) mutable.update { if (it.query == query) it.copy(searching = false) else it }
             }
         }
     }
@@ -1051,6 +1076,8 @@ class LibraryModel @JvmOverloads constructor(
                         )
                     ensureActive()
                     if (!isCurrent(session)) return@launch
+                    nextEpisodeJob?.cancel()
+                    nextEpisodeJob = null
                     mutable.update {
                         it.copy(playback = playback, playbackEnded = false, nextEpisode = null)
                     }

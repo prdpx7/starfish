@@ -16,6 +16,7 @@ data class Session(
     val radarr: ApiConnection? = null,
     val prowlarr: ApiConnection? = null,
     val downloader: DownloadConnection? = null,
+    val proxyOrigin: String? = null,
 ) {
     val seerrConnected: Boolean get() = seerrUrl != null && seerrCookie != null && seerrUserId != null
 }

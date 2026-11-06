@@ -1,5 +1,7 @@
 # Finesse UI specification
 
+Current setup direction (2026-11-06): simple mode accepts one private Finesse URL without username/password fields; advanced mode retains individual service configuration. The current native implementation supports both modes; proxy enrollment is verified on the AVD. See [connection architecture](CLIENT_ARCHITECTURE.md).
+
 Canonical visual and component requirements. Screen IDs are `Sxx`; component IDs are `Cxx`. Behavior references use `Fxx` in [flows and states](FLOWS_AND_STATES.md). These IDs let any agent describe precisely what it changes.
 
 ## 1. Overall composition

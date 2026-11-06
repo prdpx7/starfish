@@ -39,7 +39,7 @@ internal fun SettingsScreen(state: LibraryState, model: LibraryModel) {
             }
         }
         item { Text("Clears saved browsing data, not your media, My List, viewing preferences or watch history. Fresh data is fetched when needed.", color = Color(0xFFB8B8B8), fontSize = 16.sp) }
-        item { TrackingSettings(state, model) }
+        if (session.proxyOrigin == null) item { TrackingSettings(state, model) }
         item { Button(onClick = model::signOut, enabled = !state.busy) { Text("Sign out") } }
     }
 }
@@ -47,6 +47,14 @@ internal fun SettingsScreen(state: LibraryState, model: LibraryModel) {
 @Composable
 internal fun SeerrConnection(state: LibraryState, model: LibraryModel) {
     val session = state.session ?: return
+    if (session.proxyOrigin != null) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Connected through Finesse", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Text("Jellyfin and Seerr are managed by your server.", color = Color(0xFFB8B8B8), fontSize = 18.sp)
+            state.seerrError?.let { Text("The server connection needs attention. Sign out and reconnect with your private URL.", color = Color(0xFFF2A3A3), fontSize = 18.sp) }
+        }
+        return
+    }
     var edit by rememberSaveable(session.seerrConnected) { mutableStateOf(!session.seerrConnected) }
     var server by rememberSaveable(session.seerrUrl) { mutableStateOf(session.seerrUrl.orEmpty()) }
     var username by rememberSaveable(session.userId) { mutableStateOf(session.userName) }

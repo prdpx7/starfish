@@ -1,5 +1,7 @@
 # Android TV first; Kotlin Multiplatform foundation
 
+Current architecture decision (2026-11-06): support both an optional Go proxy and advanced direct connections. Native clients keep the existing Jellyfin/Seerr API contracts; simple setup will enroll from one private URL. See [connection architecture](CLIENT_ARCHITECTURE.md) for current implementation boundaries.
+
 Decision: 2026-11-01. The first outcome is an installable Android TV app. Mobile clients follow; their scaffolding must not delay usable TV playback.
 
 Finesse is the client. The Pi's existing Jellyfin/Seerr/arr services are the backend; do not introduce a separate Finesse server. See [client-only architecture](CLIENT_ARCHITECTURE.md) for migration boundaries, direct integration and local SQLite caching. All source/build/test work stays on the development machine; only existing-service network calls go to `192.168.1.20`.

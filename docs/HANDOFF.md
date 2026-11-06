@@ -2,6 +2,65 @@
 
 The user resumed on 2026-11-03 after the prior session was committed/pushed as `48e6f8c`. Read this before the canonical product/UI/flow/build specifications.
 
+## Proxy deployed and one-URL client integrated, 2026-11-06
+
+User requested completion of deployment and TV enrollment after the Go backend slice. See [deployment/evidence](PROXY_DEPLOYMENT.md), which supersedes older not-deployed/not-wired notes below.
+
+- Deployed the Go proxy on the Pi at `http://192.168.1.20:4180` as the restricted `finesse-proxy` Docker container. Health is healthy; restart policy unless-stopped. Cross-compilation/tests stayed on this PC. Encrypted state is private on Pi and PC; no sign-in password is persisted. Private connection URL is **only** in `~/.local/share/finesse-proxy-pi/connection-url`, never in Git or diagnostics.
+- Native One URL mode uses shared `connectFinesse`, validates protocol/fixed same-origin paths and matching viewer identities, then saves only opaque proxy credentials through SessionStore. The URL is transient and errors redact it. Advanced setup remains. Proxy settings avoid downstream owner forms, and local logout skips shared service logout.
+- 50 shared + 68 native tests, assembly and lint pass (`artifacts/proxy-final-responsive-checks.log`). Go tests/race/vet pass. Setup modes/error renders opened. AVD actual URL-only enrollment/library/artwork/encrypted-session evidence passed, then the isolated benchmark session was cleared (`artifacts/proxy-avd/`). Normal AVD sessions were preserved.
+- Actual proxy media transport: HTTP 206 byte range, authenticated SRT HTTP 200, no viewing report mutations (`artifacts/proxy-media-read-check.json`). This is not actual Media3 playback/subtitle rendering through the proxy or a new physical decoder result.
+- Updated normal Sony APK through **direct PC ADB**. SHA-256: `d4ff9d6100bb818a40fad7c8843702fa7dd9fa104d2bebabd28f77bd4de59041`; installed bytes/signature/download/report verified. The user was playing Wholphin. After validating on the AVD, a temporary test APK called the normal verified bootstrap and saved the encrypted proxy session in the background. **Sony proxy enrollment is complete** without opening an activity; the foreground remained Wholphin and playback stayed Playing/advanced. No Sony navigation or touch events were injected. The test installer was removed afterward. Finesse will use the new proxy session on its next ordinary launch; no need to interrupt playback for the earlier pending timing question.
+- Background provisioner: `scripts/provision-proxy-adb.py`; guarded `InstallProxySessionTest` runs only with an explicit private URL and install flag. Its regular test runs skip without those arguments; the product APK has no enrollment receiver. Redacted evidence is in `artifacts/proxy-native-provision/` and `proxy-background-{avd,sony}-check.log`. The isolated AVD session was cleared afterward. No new actual Media3/physical decoder claim is made.
+- Native test iteration found deterministic test-clock/touch-activation issues; the final tests use remote key activation with the appropriate running test clock. The setup now uses a small scrollable Column, with the Connect action before error text. No Sony remote-control failure was reported during this deployment slice; input diagnostics showed no held keys or capture.
+
+## Optional Go proxy decision and first backend, 2026-11-06
+
+The user changed the client-only decision after trying the TV setup: support both one private URL (no client username/password) and advanced individual service configuration, eventually including Radarr/Prowlarr/qBittorrent and others. The backend is preferred in Go; **keep the project name Finesse**. These explicit decisions supersede older no-backend rules. See [current architecture](CLIENT_ARCHITECTURE.md).
+
+- Added `services/proxy/`: standard-library Go backend, same Jellyfin/Seerr API formats under fixed prefixes, existing-viewer login and matching identity verification, AES-GCM state with private key/file permissions, private URL bootstrap returning opaque proxy credentials, isolated upstream authentication, streamed/range/cancelled video responses, blocked redirects/traversal and protected shared auth/logout endpoints. Passwords are not persisted. One linked viewer per instance initially; no owner API-key impersonation.
+- Nine Go tests (plus matching/mismatching identity subcases), race detector and vet pass. A lost-ack POST test requires exactly one upstream write. Built static Linux amd64 and Pi arm64 binaries in ignored `artifacts/`. Tests cover streaming before completion, cancellation, range/header/query isolation, encrypted persistence/tampering, private bootstrap and identity rollback.
+- Actual PC-loopback proxy smoke test linked the existing viewer, checked matching Jellyfin/Seerr identities, read the 25-movie library and owned requests. Sanitized evidence: `artifacts/proxy-live-check.json`. Temporary service sessions were revoked, temporary encrypted state removed and the validation server stopped. No media request/download or playback mutation was submitted.
+- **Not yet done:** native one-URL enrollment UI/session bootstrap, per-device revocation, multiple linked viewers, owner management UI/relink/rotation, other proxy adapters, permanent deployment. The existing TV app remains signed into direct service endpoints. Do not claim past APKs already consume the new proxy. No deployment host was selected; the optional question about Pi versus PC remained unanswered.
+- Earlier local/native review and benchmark edits remain in the working tree. No commit or push was requested for this backend slice.
+
+## Direct PC TV sign-in and diagnostics, 2026-11-06
+
+After the user power-cycled the Sony TV, remote navigation recovered and direct PC ADB became authorized at `192.168.1.30:5555`. Use the PC directly for future TV work. Earlier attempts used the Pi's trusted key while the PC was unauthorized; all earlier injected input batches were stopped when the user reported remote trouble. The cause of that incident was not established. Read-only snapshots showed no held keys, input capture, dispatch freeze or ANR; these observations do not prove a cause.
+
+The user then explicitly authorized filling the form and ADB diagnostics. Replaced `.local` URLs (the TV photo showed a 301 login redirect) with numeric Jellyfin/Seerr addresses, entered the supplied viewer credentials into verified focused fields and signed in through direct PC ADB. Opened the real library screenshot; sign-in survived three process restarts. No credentials were saved in source/reports. The TV was left available to the user, who navigated into Settings during observation. No video was started by this diagnostics run.
+
+- Debug physical-TV startup samples: **1,672 / 1,582 / 1,472 ms**, median **1,582 ms**, activity launch only. Snapshot PSS **63,322 KiB**. Final startup captured only ten rendered frames, four janky, with a 1,950 ms histogram tail and skipped-frame warnings. This is startup/settling evidence, not steady-state scrolling or a release-build benchmark. CPU history showed substantial system load; thermal HAL was not ready, so no temperature/throttling conclusion was made.
+- Evidence: `artifacts/sony-diagnostics/` includes startup outputs, sanitized log markers/results, input/memory/gfx/cpu snapshots, passive capture and screenshots. No automated navigation stress test was run in this direct-PC diagnostic slice. Native startup stalling warrants profiling; do not call TV performance optimal.
+- A long raw login error can push the Connect action below the visible form. A fresh activity cleared that transient error and allowed the successful login. This is an outstanding native setup layout/error-copy issue; the next URL-only setup work should handle errors, scrolling, Back and focus coherently.
+
+## Physical Sony TV install, 2026-11-06
+
+Installed and launched the normal `dev.finesse.tv` debug APK on Sony BRAVIA 4K VH22, Android 12/API 31, `armeabi-v7a`. Its current advertised ADB endpoint is `192.168.1.30:5555`; the older `.8` address was unreachable. Verified device identity and available storage before installation. `adb install -r` returned Success; `am start -W` returned Status ok and a running app PID. APK SHA-256: `b94f8643133588bea29b90970c41512b1b09e923a05ea267c4fcb7a1b347f017`. No benchmark app was installed on the TV. This establishes installation/launch only, not sign-in, playback or measured steady-state TV performance.
+
+The PC's direct ADB connection reported unauthorized. Installation used the Pi's already trusted ADB key, with temporary extracted ADB binaries under `/tmp/sony-tv-adb/`; the transferred APK was removed after launch. App compilation remained on the PC. The user then requested direct PC access; prefer that for future work after they accept its TV debugging prompt. Direct PC authorization was still pending at the end of this install. No TV app data was cleared or service configuration changed.
+
+## Local performance baseline, 2026-11-06
+
+The user requested the benchmark after the review fixes. Added an isolated debug-derived `benchmark` build type, guarded fixture-viewer instrumentation and `scripts/benchmark-tv.py`. See [method, results and reproduction](PERFORMANCE_BASELINE.md).
+
+- Started the existing stopped `finesse-tv` AVD with SwiftShader/Vulkan disabled; no running AVD was killed/restarted. Normal `dev.finesse.tv` data and Pi services were untouched.
+- Two accepted passes, ten cold launches and ten foreground returns each: cold medians **486 / 496.5 ms**, p95 **531 / 529 ms**; foreground medians **46 / 45.5 ms**. Full scroll histogram p95 **17 ms**, **3/674 and 3/676 janky frames**, memory PSS **94.3 / 101.6 MiB**. Scrolling issued zero metadata requests. These are activity-startup/debug-emulator measurements, not useful-content, release, playback or physical-TV performance.
+- Accepted evidence: `artifacts/benchmark/final-a/` and `final-b/`; exact APK identity in results/report. Opened Home and scrolled screenshots, verified fixture rows/focus with no refresh error, retained separate traces. Excluded earlier fixture-transport diagnostic runs; persistent HTTP/1.1 resolved unexpected stream closure without changing app retry behavior.
+- Benchmark app is stopped, fixture server exited and reverse mapping removed. The emulator remains running. Only the isolated benchmark package was installed/reset; the normal app's previous installation remains unchanged.
+- This delivers the first repeatable local harness/baseline. Release/profileable and useful-content/input latency/playback/GC measurements remain open alongside durable continuity work. Do not treat older blanket “no performance baseline” notes as current.
+
+## Review fixes, 2026-11-06
+
+Reviewed the clean checkout at `931ff22`, including bounded reporting and surrounding search/playback recovery. Fixed two reproducible races in `LibraryModel`:
+
+- Retrying an identical library or catalog query no longer lets the cancelled predecessor clear the replacement's loading state. Cleanup requires an active coroutine and the same viewer/query.
+- Successful playback replacement cancels the old next-episode lookup before starting the new one. Lookup results require active work, the same viewer and the exact playback instance. Failed playback negotiation still preserves the existing playback/lookup.
+- Added three real-transport regression tests: repeated library search, repeated catalog search and replacing an episode while its successor lookup is blocked. The first and third failed before the fix. No changes to layout, service policy or reporting durability.
+- Validation: shared/native tests, debug assembly and lint; browser feedback regenerated the preview and exercised browser interactions. Opened native discovery/next-episode fixtures and desktop/phone/TV browser captures. Logs: `artifacts/review-regression-before.log`, `artifacts/review-validation.log`, `artifacts/review-tests-final.log`, `artifacts/review-feedback.log`. Chromium is available at `~/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome`; pass `CHROMIUM` because `/usr/bin/chromium` is absent.
+- Rebuilt APK and matching download: SHA-256 `b94f8643133588bea29b90970c41512b1b09e923a05ea267c4fcb7a1b347f017`; signature verified. Regenerated native report. This APK was not installed; no new AVD instrumentation or physical-TV run was performed. Earlier installed-APK hashes below remain historical.
+- No Pi access or service changes. Durable playback checkpoints/outbox, exact cold destination restoration and measured performance remain open. These review fixes do not complete those milestones.
+
 ## Continuity first slice: bounded playback reports, 2026-11-03
 
 The user asked to follow the preceding handoff/instructions. Continued locally with one explicit open reliability/performance gap: unbounded urgent playback-report chains. This section supersedes older reporting-state descriptions, counts and APK hashes below; it does not complete the wider continuity/performance milestone.

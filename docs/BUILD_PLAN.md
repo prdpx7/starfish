@@ -1,5 +1,7 @@
 # Finesse build plan and agent execution guide
 
+Current architecture decision (2026-11-06): the optional Go proxy is now authorized for one-private-URL setup, while direct service configuration remains available. Backend Jellyfin/Seerr routes and bootstrap are implemented; native URL-only enrollment and the Pi deployment are now implemented; see [deployment evidence](PROXY_DEPLOYMENT.md). This supersedes the client-only prohibitions below. See [connection architecture](CLIENT_ARCHITECTURE.md).
+
 Canonical implementation sequence. The user asked for the interface/mock first, then the real app and integrations. Do not skip native playback validation just because the mock looks finished. Read [product principles](PRODUCT_GUIDE.md), [UI specification](UI_SPEC.md) and [flows/states](FLOWS_AND_STATES.md).
 
 ## Current architecture override

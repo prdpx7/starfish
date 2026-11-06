@@ -4,6 +4,8 @@ Updated 2026-11-03. This records implemented boundaries, not completion of the c
 
 ## Architecture
 
+User update, 2026-11-06: an optional [Go proxy](../services/proxy/README.md) now implements viewer linking, encrypted service credentials, private-URL bootstrap and streamed Jellyfin/Seerr routes. Existing direct native integrations remain. The TV app now supports URL-only bootstrap alongside advanced direct setup, and the private Pi proxy is deployed. URL enrollment/library/encrypted storage passed in the AVD. Sony APK update and verified encrypted proxy enrollment are complete. Background provisioning preserved Wholphin playback and its foreground window. See [deployment details](PROXY_DEPLOYMENT.md). Older client-only constraints below are superseded by [the current architecture decision](CLIENT_ARCHITECTURE.md).
+
 Finesse is the native Kotlin client. The existing Pi media services are the backend. There is no required Finesse server. All edits, tests, builds and artifacts are produced on the development machine, not the Pi. Read [client-only architecture](CLIENT_ARCHITECTURE.md).
 
 The older Node experiment remains under `services/finesse/` as historical code/evidence. Native dependencies on it have been removed. Do not expand or deploy it.
@@ -47,6 +49,8 @@ The APK is `apps/tv/build/outputs/apk/debug/tv-debug.apk`; the feedback copy is 
 Install with the development machine's `~/Android/Sdk/platform-tools/adb`, after verifying the TV identity and authorization. No TV installation or hardware decoding test is established by a successful build. Use HTTPS/VPN outside a trusted LAN; HTTP credentials/cookies are unencrypted.
 
 ## Validation evidence
+
+The 2026-11-06 [local performance baseline](PERFORMANCE_BASELINE.md) adds repeatable AVD activity-startup, foreground-return, D-pad frame pacing, memory and fixture-request measurements. It uses an isolated debug-derived package, not a release build or physical TV.
 
 Current test result XML under `shared/build/test-results/jvmTest/` and `apps/tv/build/test-results/testDebugUnitTest/` is authoritative. Kotlin fixtures cover direct Seerr origin/cookie/identity handling, owned request pages, conservative status, bounded/reused title metadata, explicit season scope, duplicate/lost-ack reconciliation and authorized Jellyfin provider/source matching. SQLite tests cover replacement, empty refresh, profile/server isolation, late writers, retention and bounds. Compose tests exercise native layouts, focus/input and relevant failure states, including Settings at 720p and 1080p.
 

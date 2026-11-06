@@ -55,6 +55,8 @@ Deterministic stress tests cover 10,000 pause/resume updates and 1,000 rapid tit
 
 ## Measurement and gates
 
+A repeatable debug AVD startup/scroll/memory baseline now exists. See [local benchmark method and results](PERFORMANCE_BASELINE.md) and `scripts/benchmark-tv.py`. It uses an isolated package and synthetic loopback data; release builds, useful-content timing, input-to-focus latency and playback performance remain separate work.
+
 Follow the [PC/AVD-first workflow](TV_FIRST.md#pcavd-first-development-and-validation). Build the measurement harness, investigate bottlenecks and compare changes locally first; do not block continuity, native UX or performance development on physical-TV access. Record PC/AVD configuration, build type, content and network conditions, and compare equivalent runs. Emulator results establish local behavior and regressions, not achieved physical-TV latency, decoder support or frame pacing. Hardware-specific validation remains a release checkpoint.
 
 Capture release/profileable builds on the actual TV: cold/warm startup, time to first useful cached/live content, input-to-focus latency, frame-time/jank distribution during rapid D-pad scrolling, heap/GC, request counts/bytes, artwork decode work, playback startup/seek/rebuffer and decoder choice. Use Android tracing/profiling, Macrobenchmark/Baseline Profiles and frame instrumentation where supported. Establish repeatable corpora and network conditions before comparing changes.
