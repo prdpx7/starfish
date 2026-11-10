@@ -78,6 +78,33 @@ class TvScreensTest {
     }
 
     @Test
+    fun aClosingControlsKeyUpCannotOpenTheNewlyFocusedTextFieldsKeyboard() {
+        var shows = 0
+        val keyboard = object : androidx.compose.ui.platform.SoftwareKeyboardController {
+            override fun show() { shows++ }
+            override fun hide() = Unit
+        }
+        render {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalSoftwareKeyboardController provides keyboard) {
+                androidx.compose.foundation.layout.Column {
+                    androidx.tv.material3.Button(onClick = {}) { androidx.tv.material3.Text("Close") }
+                    Input("", {}, "Server", Modifier)
+                }
+            }
+        }
+        val close = compose.onNodeWithText("Close")
+        val input = compose.onNode(hasSetTextAction())
+        close.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        close.performKeyInput { keyDown(Key.DirectionCenter) }
+        input.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        compose.mainClock.advanceTimeBy(100)
+        input.performKeyInput { keyUp(Key.DirectionCenter) }
+        compose.runOnIdle { Assert.assertEquals(0, shows) }
+        input.performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.runOnIdle { Assert.assertEquals(1, shows) }
+    }
+
+    @Test
     fun remoteCanLeaveATextFieldAndActivateTheFollowingResult() {
         var opened = false
         render {
@@ -114,6 +141,30 @@ class TvScreensTest {
             }
             bitmap.recycle()
         }
+    }
+
+    @Test
+    fun remoteRecoveryDefaultsToKeepAndReturnsFocusWithoutDeletingCredentials() {
+        var removed = false
+        var clears = 0
+        model.viewModelScope.cancel()
+        model = LibraryModel(ApplicationProvider.getApplicationContext(), object : SessionPersistence {
+            override fun read(): Session? { check(removed); return null }
+            override fun save(session: Session) { error("Recovery must not save credentials") }
+            override fun clear() { clears++; removed = true }
+        })
+        render { FinesseApp(model) }
+        compose.waitUntil(5_000) { model.snapshot().startupFailed }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        compose.onNodeWithText("Retry saved connection").assertIsFocused()
+        capture("connection-recovery-tv")
+        press("Remove saved connection")
+        compose.onNodeWithText("Keep connection").assertIsFocused()
+        press("Keep connection")
+        compose.onNodeWithText("Remove saved connection").assertIsFocused()
+        Assert.assertEquals(0, clears)
+        Assert.assertFalse(removed)
     }
 
     @Test
@@ -403,38 +454,28 @@ class TvScreensTest {
     fun signInIsExplicitAndHasNoFakeLibrary() {
         render { FinesseContent(LibraryState(booting = false), model) }
         compose.mainClock.autoAdvance = true
-        compose.onNodeWithText("Private connection URL").assertIsDisplayed()
-        compose.onNodeWithText("Connect").assertIsNotEnabled()
-        compose.onNodeWithText("Username").assertDoesNotExist()
-        capture("connect-tv")
-        compose.onNodeWithText("Configure services").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
-        compose.mainClock.advanceTimeBy(100)
-        compose.onNodeWithText("Configure services").performKeyInput { pressKey(Key.DirectionCenter) }
-        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Server · https://jellyfin.example").assertIsDisplayed()
+        compose.onNodeWithText("Private connection URL").assertDoesNotExist()
         compose.onNodeWithText("Username").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Connect library").performScrollTo().assertIsNotEnabled()
-        capture("connect-advanced-tv")
+        capture("connect-tv")
     }
 
     @Test
     @Config(qualifiers = "w640dp-h360dp-land-mdpi")
-    fun privateConnectionFits720pWithVisibleFocusAndAction() {
+    fun directConnectionFits720pWithVisibleFocusAndReachableAction() {
         render { FinesseContent(LibraryState(booting = false), model) }
-        compose.onNodeWithText("Private connection URL").assertIsDisplayed()
-        compose.onNode(hasSetTextAction()).assertIsFocused()
-        compose.onNodeWithText("Connect").assertIsNotEnabled()
+        compose.onNodeWithText("Server · https://jellyfin.example").assertIsDisplayed()
+        compose.onAllNodes(hasSetTextAction())[0].assertIsFocused()
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Connect library").performScrollTo().assertIsNotEnabled()
         capture("connect-720p-tv")
     }
 
     @Test
-    fun longConnectionErrorsKeepRetryReachableInBothModes() {
+    fun longConnectionErrorsKeepDirectRetryReachable() {
         render { FinesseContent(LibraryState(booting = false, error = "A long failure explanation. ".repeat(25)), model) }
         compose.mainClock.autoAdvance = true
-        compose.onNodeWithText("Connect").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Configure services").performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus) { it() }
-        compose.mainClock.advanceTimeBy(100)
-        compose.onNodeWithText("Configure services").performKeyInput { pressKey(Key.DirectionCenter) }
-        compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithText("Connect library").performScrollTo().assertIsDisplayed()
         capture("connect-error-tv")
     }

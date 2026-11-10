@@ -53,6 +53,13 @@ data class MediaItem(
     val title: String
         get() = seriesName ?: name
 
+    /** Player/end screens need episode identity, not the series-only browse title. */
+    val playbackTitle: String
+        get() = if (type == "Episode")
+            listOf(title, episodeLabel(), name.takeIf { it != title }.orEmpty())
+                .filter(String::isNotBlank).joinToString(" · ")
+        else title
+
     val resumeTicks: Long
         get() = userData.positionTicks.coerceAtLeast(0)
 
@@ -157,7 +164,12 @@ data class Playback(
     val defaultSubtitleIndex: Int? = null,
     val subtitleNotice: String? = null,
     val server: String,
-)
+) {
+    // A negotiation creates a lifetime, even if the server reuses every descriptor field.
+    // Do not conflate StateFlow updates or native binding keys. Copies are new lifetimes too.
+    override fun equals(other: Any?): Boolean = this === other
+    override fun hashCode(): Int = super.hashCode()
+}
 
 enum class AcquisitionStage {
     REQUESTED,

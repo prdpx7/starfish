@@ -1,4 +1,4 @@
-package dev.finesse.tv
+package dev.finesse.platform
 
 import android.content.ContentValues
 import android.content.Context
@@ -6,18 +6,18 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
 import dev.finesse.core.Session
-import java.security.MessageDigest
+import dev.finesse.core.CacheLease
+import dev.finesse.core.CachedMetadata
+import dev.finesse.core.MetadataStorage
+import dev.finesse.core.MetadataPolicy
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
-internal data class CacheLease(val scope: String, val token: String)
-internal data class CachedMetadata(val json: String, val savedAt: Long)
-
 /** Evictable metadata only. Credentials and personal choices never enter this database. */
-internal class MetadataCache(
+class MetadataCache(
     context: Context,
     private val now: () -> Long = System::currentTimeMillis,
-) : SQLiteOpenHelper(context, "metadata.sqlite", null, 1) {
+) : SQLiteOpenHelper(context, "metadata.sqlite", null, 1), MetadataStorage {
     private val active = AtomicReference<CacheLease?>()
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -33,25 +33,18 @@ internal class MetadataCache(
         onCreate(db)
     }
 
-    fun activate(session: Session): CacheLease {
-        val identity = listOf(
-            session.server, session.userId, session.seerrUrl.orEmpty(),
-            session.seerrUserId?.toString().orEmpty(),
-            session.radarr?.url.orEmpty(), session.prowlarr?.url.orEmpty(),
-            session.downloader?.url.orEmpty(), session.downloader?.username.orEmpty(),
-        ).joinToString("\n")
-        val scope = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
-            .joinToString("") { "%02x".format(it) }
+    override fun activate(session: Session): CacheLease {
+        val scope = MetadataPolicy.scope(session)
         return CacheLease(scope, UUID.randomUUID().toString()).also { active.set(it) }
     }
 
     // Invalidate without disk I/O at logout. Purge follows on the I/O dispatcher.
-    fun invalidate(lease: CacheLease) {
+    override fun invalidate(lease: CacheLease) {
         active.compareAndSet(lease, null)
     }
 
     @Synchronized
-    fun read(lease: CacheLease, name: String): CachedMetadata? {
+    override fun read(lease: CacheLease, name: String): CachedMetadata? {
         if (active.get() != lease) return null
         return try {
             val db = writableDatabase
@@ -74,7 +67,7 @@ internal class MetadataCache(
     }
 
     @Synchronized
-    fun write(lease: CacheLease, name: String, json: String) {
+    override fun write(lease: CacheLease, name: String, json: String) {
         if (active.get() != lease) return
         try {
             val db = writableDatabase
@@ -125,7 +118,7 @@ internal class MetadataCache(
     }
 
     @Synchronized
-    fun purge(lease: CacheLease): Boolean {
+    override fun purge(lease: CacheLease): Boolean {
         invalidate(lease)
         return try {
             writableDatabase.delete("metadata", "scope=?", arrayOf(lease.scope))
@@ -136,9 +129,9 @@ internal class MetadataCache(
     }
 
     companion object {
-        const val MAX_ENTRIES = 64
-        const val MAX_BYTES = 2 * 1024 * 1024
-        const val MAX_ENTRY_BYTES = 256 * 1024
-        const val MAX_AGE = 24 * 60 * 60 * 1000L
+        const val MAX_ENTRIES = MetadataPolicy.maxEntries
+        const val MAX_BYTES = MetadataPolicy.maxBytes
+        const val MAX_ENTRY_BYTES = MetadataPolicy.maxEntryBytes
+        const val MAX_AGE = MetadataPolicy.maxAgeMillis
     }
 }

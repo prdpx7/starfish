@@ -75,7 +75,7 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
             if (state.query.isNotBlank()) {
                 Text("In your library", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 if (state.librarySearchError != null) {
-                    Text(state.librarySearchError, color = Color(0xFFF2A3A3), fontSize = 18.sp)
+                    Text(state.librarySearchError.orEmpty(), color = Color(0xFFF2A3A3), fontSize = 18.sp)
                     Button(onClick = { model.search(state.query) }) { Text("Retry library search") }
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(8.dp)) {
@@ -83,9 +83,9 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
                 }
                 Text("From Seerr", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             }
-            if (state.catalogCachedAt != null) Text("Saved results · checked ${metadataTime(state.catalogCachedAt)}", color = Secondary, fontSize = 16.sp)
+            state.catalogCachedAt?.let { Text("Saved results · checked ${metadataTime(it)}", color = Secondary, fontSize = 16.sp) }
             if (state.catalogError != null) {
-                Text(state.catalogError, color = Color(0xFFF2A3A3), fontSize = 18.sp)
+                Text(state.catalogError.orEmpty(), color = Color(0xFFF2A3A3), fontSize = 18.sp)
                 Button(onClick = { model.discover(state.query, force = true) }, enabled = !state.searching) { Text("Retry discovery") }
             }
             LazyRow(
@@ -285,9 +285,9 @@ fun RequestsScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
         contentPadding = PaddingValues(8.dp),
     ) {
         item { Text("Good things are coming.", fontSize = 32.sp, fontWeight = FontWeight.Bold) }
-        if (state.requestsCachedAt != null) item { Text("Saved requests · checked ${metadataTime(state.requestsCachedAt)}", color = Secondary, fontSize = 16.sp) }
+        state.requestsCachedAt?.let { item { Text("Saved requests · checked ${metadataTime(it)}", color = Secondary, fontSize = 16.sp) } }
         if (state.requestsError != null) item {
-            Text(state.requestsError, color = Color(0xFFF2A3A3), fontSize = 18.sp)
+            Text(state.requestsError.orEmpty(), color = Color(0xFFF2A3A3), fontSize = 18.sp)
             Button(onClick = { model.loadRequests(force = true) }, enabled = !state.requestsLoading) { Text("Retry requests") }
         }
         if (state.requestsLoading && state.requests.isEmpty())

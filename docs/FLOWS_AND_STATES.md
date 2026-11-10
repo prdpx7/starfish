@@ -1,6 +1,6 @@
 # Finesse navigation, workflows and state rules
 
-Current setup direction (2026-11-06): add private-URL enrollment using the optional Go proxy; retain advanced direct connections. The first backend links Jellyfin and Seerr to the same existing viewer. The current native UI supports both modes. See [connection architecture](CLIENT_ARCHITECTURE.md).
+Current setup direction (2026-11-10): direct existing-service clients, no Finesse backend proxy. Native mobile-assisted QR setup is planned; current TV sign-in is direct Jellyfin with optional Seerr. Separate local SQLite databases do not synchronize themselves. See [connection architecture](CLIENT_ARCHITECTURE.md).
 
 Canonical behavior specification. Read [product principles](PRODUCT_GUIDE.md) and [UI specification](UI_SPEC.md) first. The latest [client-only architecture decision](CLIENT_ARCHITECTURE.md) supersedes references here to a Finesse backend, server-owned integration routes and backend bookmark/notification storage. Preserve the user journeys and permission rules through direct existing-service APIs and client-local SQLite. The native client now accesses Jellyfin/Seerr directly, with optional encrypted Radarr/Prowlarr/qBittorrent configuration and movie transfer/import tracking. Fine-grained search diagnostics, authorized recovery, Sonarr and subtitle acquisition remain outstanding; see [implementation status](IMPLEMENTATION_STATUS.md). Routes below describe intended app destinations, not working HTTP endpoints unless explicitly marked current.
 
@@ -58,11 +58,18 @@ Real native deep links must resolve these destinations through an authenticated 
 
 1. Show an immediate stable shell while checking the local user session.
 2. With a valid session, restore the authorized last viewing context or Home and refresh data.
-3. Without one, phone/tablet opens connection/sign-in; TV opens pairing. Production cannot silently use the sample profile.
+3. Target: phone/tablet opens connection/sign-in; TV offers phone pairing with a manual fallback. Current TV alpha only has direct manual sign-in; do not display a nonfunctional pairing action. Production cannot silently use the sample profile.
 4. Validate server reachability and credentials separately. Wrong credentials, unreachable Pi and unsupported version have different explanations.
 5. Map authorized identity to Jellyfin and request permissions before exposing data or enabling requests.
 6. On success, continue the original deep link if present; otherwise Home.
 7. If offline with a previous session, show only permitted cached metadata with freshness labels. Cached data is not authorization to play or mutate inaccessible services.
+8. If protected storage cannot be opened, preserve its bytes and keep viewing/sign-in closed. Show Retry saved connection before offering Remove saved connection; do not show a replacement credential form as if no session existed.
+9. Removal requires a native confirmation naming its exact scope: the device's saved sign-in/service credentials, not media, requests, server accounts or server-side credential revocation. Back/Keep connection cancels without a write; TV defaults to Keep and restores focus to the removal opener.
+10. After confirmed removal, verify that platform storage returns no session before enabling fresh sign-in. A failed/unverified removal retains removal intent: Retry removal must not restore the old viewer, even if its credentials become readable again. TV focuses Sign in again on the verified outcome before mounting text fields, preventing an unexpected keyboard from obscuring the result. Phone shows the outcome above its sign-in fields. Preferences/device identity are not an app-data reset.
+
+Protected session serialization uses the common `SessionCodec.maxEncodedBytes` budget (65,536 UTF-8 bytes for the whole encoded session). Reject an oversized replacement before creating a key or writing credentials. Invalid UTF-8, oversized legacy plaintext and cryptographic read failures preserve saved bytes and enter protected-storage recovery, never an empty-account/sign-in state.
+
+Current removal intent is model-local, not a durable sign-out tombstone across process death. Underlying Keychain/Keystore availability or invalid-key faults remain separate from recovering a malformed session envelope. Apple confirmation is source-only until actual platform acceptance; see [failure validation](FAILURE_VALIDATION.md).
 
 Acceptance: no multi-service credential prompts in daily viewing; no bypass of identity/permissions; Cancel/Back works; secrets are not rendered or logged. Planned, not implemented in the mock.
 
@@ -148,6 +155,10 @@ A retry does not lower quality, bypass approval, delete files, remove a torrent 
 5. If autoplay is disabled, show an explicit next action. If next episode is absent, offer its request/status instead of starting a nonexistent source.
 6. Starting the next episode creates its own session and progress; retain the previous episode's state.
 7. Honor completion and next-up behavior consistent with Jellyfin. Do not invent a fixed “watched at 90%” rule without agreeing and documenting it.
+
+Common completion/report callbacks belong only to the **current playback instance**. Matching item/source/session descriptor values do not make a disposed player's delayed end event current; such an event must not mark its replacement played, erase resume or emit a Stop. Common-model regression tests cover this lifetime distinction. This does not imply all native delayed-event/interruption paths have runtime acceptance.
+
+Player/completion headings use common `MediaItem.playbackTitle` to retain known series, season/episode/range and episode name; the series-only browse title is not sufficient to identify the episode being watched. Native countdowns run only while active/resumed: leaving the foreground cancels the running timer, returning starts a fresh five seconds, and explicit Cancel suppresses autoplay for that playback even after another foreground return. No episode negotiation may occur while stopped or merely because autoplay is off. Starting the next available episode must preserve the first episode's completed state and send its Stop before the next item's independent Start/source/session.
 
 The browser mock uses a series-level progress entry and simulated episodes. The native TV app uses actual Jellyfin episode IDs, season-scoped paging and per-episode progress. Its first next-episode implementation prompts at the actual end, supports cancellable opt-in autoplay for a consecutive episode, and asks for confirmation across seasons. Near-credits prompting, real-device lifecycle verification and direct missing-episode acquisition linkage remain outstanding. See [TV implementation details](TV_FIRST.md#series-playback-implementation).
 

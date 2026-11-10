@@ -2,8 +2,9 @@
 
 package dev.finesse.tv
 
-import android.view.View
-import android.view.ViewGroup
+import dev.finesse.core.LibraryModel as CoreLibraryModel
+import dev.finesse.platform.AndroidPlaybackSession
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -14,43 +15,34 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.session.MediaSession
-import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 
 @Composable
-fun PlayerScreen(state: LibraryState, model: LibraryModel) {
+fun PlayerScreen(state: LibraryState, model: CoreLibraryModel) {
     val playback = state.playback ?: return
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     var error by remember(playback) { mutableStateOf<String?>(null) }
-    var playing by remember(playback) { mutableStateOf(false) }
-    var playerView by remember(playback) { mutableStateOf<PlayerView?>(null) }
-    var controlsVisible by remember(playback) { mutableStateOf(false) }
     var subtitlesFailed by remember(playback) { mutableStateOf(false) }
     var autoplayCancelled by remember(playback) { mutableStateOf(false) }
     var autoplayAttempted by remember(playback) { mutableStateOf(false) }
     var countdown by remember(playback) { mutableStateOf<Int?>(null) }
-    val player =
-        remember(playback) {
-            playback.createPlayer(context, (context.applicationContext as FinesseApplication).transport)
-        }
+    val scope = rememberCoroutineScope()
+    val binding = remember(playback) {
+        AndroidPlaybackSession(context, playback, model,
+            (context.applicationContext as FinesseApplication).transport, scope,
+            onError = { error = it }, onSubtitleFallback = { subtitlesFailed = true })
+    }
+    val player = binding.player
     val retryFocus = remember(playback) { FocusRequester() }
     val close = { model.closePlayer(player.currentPosition.coerceAtLeast(0)) }
-    BackHandler {
-        if (error == null && !state.playbackEnded && playerView?.isControllerFullyVisible == true)
-            playerView?.hideController()
-        else close()
-    }
+    BackHandler(enabled = error != null || state.playbackEnded) { close() }
     LaunchedEffect(
         playback,
         state.playbackEnded,
@@ -83,127 +75,36 @@ fun PlayerScreen(state: LibraryState, model: LibraryModel) {
         }
     }
     LaunchedEffect(error, state.playbackEnded) {
-        if (error != null || state.playbackEnded) playerView?.hideController()
         if (error != null) {
             withFrameNanos {}
             runCatching { retryFocus.requestFocus() }
         }
     }
-    LaunchedEffect(player) {
-        while (true) {
-            delay(10_000)
-            if (player.isPlaying)
-                model.report(
-                    playback,
-                    player.currentPosition.coerceAtLeast(0),
-                    false,
-                    "Playing/Progress",
-                )
-        }
-    }
-    DisposableEffect(player, lifecycle) {
-        var started = false
-        var stopped = false
-        val recovery = SubtitleRecovery(playback, player) { subtitlesFailed = true }
-        val mediaSession = MediaSession.Builder(context, player).build()
-        val listener =
-            object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    playing = isPlaying
-                    if (isPlaying && !started && !stopped) {
-                        started = true
-                        model.report(
-                            playback,
-                            player.currentPosition.coerceAtLeast(0),
-                            false,
-                            "Playing",
-                        )
-                    }
-                }
-
-                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                    if (started && !stopped)
-                        model.report(
-                            playback,
-                            player.currentPosition.coerceAtLeast(0),
-                            !playWhenReady,
-                            "Playing/Progress",
-                        )
-                }
-
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_ENDED && !stopped) {
-                        stopped = true
-                        model.finishPlayback(playback, player.currentPosition.coerceAtLeast(0))
-                    }
-                }
-
-                override fun onPlayerError(exception: PlaybackException) {
-                    if (recovery.recover(exception)) return
-                    if (started && !stopped)
-                        model.report(
-                            playback,
-                            player.currentPosition.coerceAtLeast(0),
-                            true,
-                            "Playing/Progress",
-                        )
-                    error =
-                        "Playback stopped (${exception.errorCodeName}). Try again or choose a compatible stream. Your position is preserved."
-                }
-            }
+    DisposableEffect(binding, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) player.pause()
         }
-        player.addListener(listener)
-        player.addAnalyticsListener(recovery)
         lifecycle.lifecycle.addObserver(observer)
-        player.prepare()
-        player.playWhenReady = lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        binding.prepare(lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         onDispose {
             lifecycle.lifecycle.removeObserver(observer)
-            player.removeListener(listener)
-            player.removeAnalyticsListener(recovery)
-            mediaSession.release()
-            player.release()
+            binding.close()
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(
-            factory = {
-                PlayerView(it).apply {
-                    layoutParams =
-                        ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
-                    this.player = player
-                    keepScreenOn = playing
-                    useController = true
-                    setShowSubtitleButton(true)
-                    playerView = this
-                    requestFocus()
-                }
-            },
-            modifier = Modifier.fillMaxSize(),
-            update = {
-                playerView = it
-                it.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
-                    controlsVisible = visibility == View.VISIBLE
-                })
-                it.player = player
-                it.keepScreenOn = playing
-            },
-        )
-        if (controlsVisible && error == null && !state.playbackEnded) {
-            val notice = if (subtitlesFailed) "Subtitles could not be loaded. Video continues without them. Reopen playback to retry subtitles."
-                else playback.subtitleNotice
-            notice?.let {
-                Text(it, modifier = Modifier.fillMaxWidth().background(Color(0xDF141414)).padding(horizontal = 40.dp, vertical = 16.dp))
-            }
+        if (error == null && !state.playbackEnded) {
+            PlayerTransport(
+                player = player,
+                title = playback.item.playbackTitle,
+                method = playback.method,
+                notice = if (subtitlesFailed) "Subtitles could not be loaded. Video continues without them. Reopen playback to retry subtitles."
+                    else playback.subtitleNotice,
+                onClose = close,
+            )
         }
         if (state.playbackEnded)
             PlaybackEndPanel(
-                title = playback.item.title,
+                title = playback.item.playbackTitle,
                 isEpisode = playback.item.type == "Episode",
                 next = state.nextEpisode,
                 countdown = countdown,
@@ -250,16 +151,7 @@ fun PlayerScreen(state: LibraryState, model: LibraryModel) {
                     }
                     Button(
                         onClick = {
-                            val item =
-                                playback.item.copy(
-                                    userData =
-                                        playback.item.userData.copy(
-                                            positionTicks =
-                                                player.currentPosition.coerceAtLeast(0) * 10_000
-                                        )
-                                )
-                            model.closePlayer(player.currentPosition.coerceAtLeast(0))
-                            model.play(item, compatible = true, sourceId = playback.sourceId)
+                            model.retryPlayback(player.currentPosition.coerceAtLeast(0), compatible = true)
                         }
                     ) {
                         Text("Try compatible stream")

@@ -2,16 +2,50 @@ plugins { kotlin("multiplatform"); kotlin("plugin.serialization"); id("com.andro
 kotlin {
     androidTarget { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
     jvm()
+    listOf(iosArm64(), iosSimulatorArm64(), iosX64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "FinesseCore"
+            isStatic = true
+            export("androidx.lifecycle:lifecycle-viewmodel:2.9.0")
+        }
+    }
     jvmToolchain(21)
     sourceSets {
         commonMain.dependencies {
+            api("androidx.lifecycle:lifecycle-viewmodel:2.9.0")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+            implementation("org.jetbrains.kotlinx:atomicfu:0.27.0")
+            implementation("org.kotlincrypto.hash:sha2:0.7.0")
             api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
             api("io.ktor:ktor-client-core:3.1.3")
             implementation("io.ktor:ktor-client-content-negotiation:3.1.3")
             implementation("io.ktor:ktor-serialization-kotlinx-json:3.1.3")
         }
+        androidMain.dependencies {
+            api("io.ktor:ktor-client-okhttp:3.1.3")
+            api("io.coil-kt:coil-compose:2.7.0")
+            api("androidx.media3:media3-exoplayer:1.8.0")
+            api("androidx.media3:media3-exoplayer-hls:1.8.0")
+            api("androidx.media3:media3-datasource-okhttp:1.8.0")
+            api("androidx.media3:media3-session:1.8.0")
+        }
+        androidInstrumentedTest.dependencies {
+            implementation("androidx.test:runner:1.6.2")
+            implementation("androidx.test.ext:junit:1.2.1")
+            implementation("io.ktor:ktor-client-mock:3.1.3")
+        }
+        iosMain.dependencies { implementation("io.ktor:ktor-client-darwin:3.1.3") }
         commonTest.dependencies { implementation(kotlin("test")); implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2"); implementation("io.ktor:ktor-client-mock:3.1.3") }
     }
 }
-android { namespace = "dev.finesse.core"; compileSdk = 35; defaultConfig { minSdk = 26 }; compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 } }
+android {
+    namespace = "dev.finesse.core"
+    testNamespace = "dev.finesse.core.test"
+    compileSdk = 35
+    defaultConfig {
+        minSdk = 26
+        targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+}

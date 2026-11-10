@@ -1,6 +1,6 @@
 # Finesse UI specification
 
-Current setup direction (2026-11-06): simple mode accepts one private Finesse URL without username/password fields; advanced mode retains individual service configuration. The current native implementation supports both modes; proxy enrollment is verified on the AVD. See [connection architecture](CLIENT_ARCHITECTURE.md).
+Current setup direction (2026-11-10): direct existing-server connections, no Finesse backend proxy. A native mobile companion should enable secure QR TV setup; this pairing UI is still planned, not shipped. Current new sign-in is direct Jellyfin plus optional Seerr. See [connection architecture](CLIENT_ARCHITECTURE.md).
 
 Canonical visual and component requirements. Screen IDs are `Sxx`; component IDs are `Cxx`. Behavior references use `Fxx` in [flows and states](FLOWS_AND_STATES.md). These IDs let any agent describe precisely what it changes.
 
@@ -132,7 +132,7 @@ No autoplaying trailers by default. Poster emphasis may scale artwork approximat
 | C34 Recovery action | Cause-specific label: Search again, Resume, Retry import, Check again | Authorization, busy/acknowledged/error states; submit command then wait for observation; never auto-declare recovery |
 | C35 Preview scenario controls | Disclosed “Try a different outcome”, visibly sample-only | Deterministic fixture transitions; never call real services; absent/disabled in production mode |
 | C36 Player surface | Media fills viewport with restrained overlay controls | Loading, playing, paused, seeking, buffering, track change, ended, error; simulation clearly labeled until real playback exists |
-| C37 Transport/seek controls | Play/pause, seek bar/time, rewind, close/back | Remote-friendly, accessible value labels, bounded seeking; persistence follows actual player time |
+| C37 Transport/seek controls | Pause/Resume, −10 sec, +10 sec, focused seek bar with elapsed/total time, Audio, Subtitles and Exit | OK/direction reveals hidden controls without also activating; initial focus on Pause/Resume. Left/Right on the seek bar seeks 10 seconds, clamped to known duration, without changing paused intent. Dedicated media keys also work. Disabled seeking explains why. Reports use actual player time. |
 | C38 Track picker | Available audio/subtitle tracks, language, forced/SDH labels where known | Distinguish preference from actual track; include subtitle Off; unavailable language explains fallback. Native external text comes from Jellyfin's selected source and delivery URL, not a separate subtitle service; advanced forced-track presentation/global preference editing remain outstanding. |
 | C39 Next-episode prompt | Next episode title/countdown with Play/Cancel | Only for authorized available next episode; honor autoplay; missing next episode opens request path |
 | C40 Settings row | Label, brief consequence, current value/control | Persist per user; accessible switch/select; report save failure without losing the previous value |
@@ -183,6 +183,8 @@ Never mark a step complete without evidence. When evidence is stale, preserve la
 
 Use C36–C39. Content dominates; controls are readable and disappear only during active playback when appropriate. Pause/buffering/error keeps relevant controls visible. Back first dismisses a track/settings overlay, then exits playback and saves final position. Respect OS interruptions, orientation, screen lock, audio focus and TV media buttons. Show a recoverable playback error with Retry/Back when negotiation or decoding fails; do not loop restarts indefinitely.
 
+Player and completion headings identify the actual episode, not only its series: include known series name, season/episode (including combined episode range) and episode name without inventing missing metadata or repeating names. Native clients consume common `MediaItem.playbackTitle`; ordinary browse `title` stays series-level. TV player/Finished headings allow two lines rather than hiding the episode name behind a forced single-line ellipsis. Compact-height TV layouts reduce vertical padding/row gaps, not type size, so identity and next-episode controls remain inside the safe area. TV controls also show the real playback method/state and track notices. Active playback may hide controls after five seconds without input; paused, buffering, focused seeking and open track dialogs keep them available. Up reaches the seek bar; Down returns to transport. Track-dialog Back restores its opener, then Back hides transport, then exits playback. Native Media3 owns local seeking/play/pause; Jellyfin negotiation and Start/Progress/Stop APIs carry the resulting actual state. Do not confuse remote-control APIs for other Jellyfin sessions with seeking this local player.
+
 Mock player must say “Playback preview · no video connected.” Real player must not show fake animation as actual video or report progress while paused/buffering. Plan native controls and codec support before implementing styling around a real player.
 
 ### S08 Profile and preferences
@@ -193,9 +195,13 @@ Use C40/C04. Personal options: subtitle preference, audio preference, autoplay, 
 
 Use C43. One guided connection sequence, then health checks inside Finesse. Validate server reachability, authentication, version support, user mapping, request permissions and storage/path compatibility. Show which service failed and its consequence. No blanket “connected” label when only one endpoint responded. User-supplied service credentials stay encrypted and profile-scoped in platform secure storage, never plaintext SQLite or diagnostics; no credentials are embedded in the APK. Read-only diagnostics precede service mutations. Current alpha connection forms do not satisfy the planned phone-assisted pairing requirement.
 
+#### Protected-connection recovery — F01 / C08, C20, C42
+
+A protected-storage failure replaces the credential form with a bounded explanation, a primary **Retry saved connection** and secondary **Remove saved connection**. Do not imply a missing session or let the user replace unreadable credentials silently. Removal opens a native confirmation explaining local-only scope and the need to re-enter service credentials. Back/Keep cancels; TV initially focuses Keep and returns focus to the opener when dismissed. Busy removal disables duplicate actions. Unverified deletion keeps sign-in closed and offers **Retry removal**, never a retry that reopens the old viewer. A verified outcome is persistent screen content, not a toast: phone shows it above the new sign-in form; TV focuses **Sign in again** before mounting editable fields so the platform keyboard cannot cover the result. Use the existing cinema tokens, focus outline and bounded/scrollable modal rules.
+
 ### S10 TV pairing — planned
 
-Use C44. Large code/QR with expiration, clear phone instructions and Cancel. Successful pairing enters the correct authorized profile and returns to the original viewing intent. Expiration offers a new code. Use production-approved reachable URLs; never bake in the current Pi LAN address as a universal pairing URL.
+Use C44. Large code/QR with expiration, clear phone instructions and Cancel. Successful pairing enters the correct authorized profile and returns to the original viewing intent. Expiration offers a new code. Use the authenticated local device-to-device design in [connection architecture](CLIENT_ARCHITECTURE.md); do not require a hosted Finesse pairing URL or put service secrets in a QR. Never bake in the current Pi LAN address as a universal pairing address.
 
 ### S11 Notifications/inbox — planned
 

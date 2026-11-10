@@ -197,7 +197,7 @@ fun SeriesScreen(state: LibraryState, model: LibraryModel) {
             if (series.error != null)
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(series.error, color = Color(0xFFF2A3A3), fontSize = 18.sp)
+                        Text(series.error.orEmpty(), color = Color(0xFFF2A3A3), fontSize = 18.sp)
                         Button(onClick = model::retrySeries) { Text("Retry episodes") }
                     }
                 }

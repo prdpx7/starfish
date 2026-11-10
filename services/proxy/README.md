@@ -1,4 +1,6 @@
-# Finesse proxy (Go)
+# Finesse proxy (Go) — legacy
+
+**Superseded 2026-11-10:** the user chose direct existing servers and future phone-assisted TV setup, with no Finesse backend proxy. Do not extend or require this component. Historical deployment has not been removed; saved-session compatibility remains. New TV sign-in no longer offers proxy enrollment. See [current architecture](../../docs/CLIENT_ARCHITECTURE.md). Commands and implementation notes below document the earlier slice, not a deployment instruction.
 
 First backend slice for the user-selected optional proxy architecture, 2026-11-06. Standard library only; Go 1.24+. Existing direct service configuration remains available in the native app.
 
@@ -57,7 +59,7 @@ Bind an explicitly chosen LAN address for direct LAN clients, or retain loopback
 
 ## Current boundaries
 
-- The TV app now supports private-URL enrollment and advanced direct setup, verified on the AVD and configured on the Sony TV. Enrollment verifies both service identities and stores only opaque proxy credentials in platform-encrypted session storage. The enrollment URL is not saved in instance state or metadata caches. Logout clears local access without logging the shared server account out.
+- The earlier TV app supported private-URL enrollment and advanced direct setup, verified on the AVD and configured on the Sony TV. Current new sign-in is direct-only; existing proxy sessions retain compatibility. Enrollment verifies both service identities and stores only opaque proxy credentials in platform-encrypted session storage. The enrollment URL is not saved in instance state or metadata caches. Logout clears local access without logging the shared server account out.
 - One linked viewer per proxy instance in this first slice. Per-device revocation, owner configuration UI, multiple profiles, credential relinking/rotation remain work. `scripts/deploy-proxy.py` builds on the PC and installs the first Pi instance as a restricted Docker container.
 - Jellyfin and Seerr only. Radarr/Prowlarr/qBittorrent remain existing direct client capabilities; proxy adapters for those and future services are not implemented. No acquisition/import progress is invented from Seerr status.
 - Existing relative Jellyfin source/subtitle URLs work with the `/jellyfin` base-aware native resolver. Absolute URLs advertising a different upstream origin remain rejected by the client; broad live format/HLS/WebSocket compatibility still requires integration testing.

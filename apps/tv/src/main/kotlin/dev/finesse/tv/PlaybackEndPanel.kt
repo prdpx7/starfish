@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,22 +30,23 @@ fun PlaybackEndPanel(
     modifier: Modifier = Modifier,
     onSeries: (() -> Unit)? = null,
 ) {
+    val compact = LocalConfiguration.current.screenHeightDp < 400
     val focus = remember { FocusRequester() }
     LaunchedEffect(next?.loading, busy) {
         withFrameNanos {}
         runCatching { focus.requestFocus() }
     }
     Column(
-        modifier.padding(48.dp),
+        modifier.padding(horizontal = 48.dp, vertical = if (compact) 24.dp else 48.dp),
         verticalArrangement =
-            Arrangement.spacedBy(20.dp, androidx.compose.ui.Alignment.CenterVertically),
+            Arrangement.spacedBy(if (compact) 12.dp else 20.dp, androidx.compose.ui.Alignment.CenterVertically),
     ) {
         val secondary = Color(0xFFB8B8B8)
         Text(
             "Finished · $title",
             color = secondary,
             fontSize = 19.sp,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         val failure = error ?: next?.error

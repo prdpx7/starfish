@@ -29,7 +29,7 @@ These four documents specify what to build. Current screenshots demonstrate an i
 
 ## Delivery decisions
 
-- [Client-only architecture and migration boundaries](CLIENT_ARCHITECTURE.md): latest user decision; no separate Finesse backend, local SQLite/cache, development machine versus Pi network boundary.
+- [Direct clients and phone-assisted setup](CLIENT_ARCHITECTURE.md): latest user decision; no Finesse backend proxy, per-device SQLite/secure storage, shared server authority and secure QR pairing design (not shipped).
 - [Android TV first and Kotlin Multiplatform](TV_FIRST.md)
 - [Performance policy](PERFORMANCE.md)
 - [Secret protection and Git setup](GIT_SECURITY.md)
@@ -39,6 +39,8 @@ These four documents specify what to build. Current screenshots demonstrate an i
 [Session handoff and exact next steps](HANDOFF.md).
 
 [Android TV alpha status and build instructions](IMPLEMENTATION_STATUS.md).
+
+[Feature ledger and subsystem acceptance](FEATURE_LEDGER.md): built/tested/missing inventory, including the full player interaction contract and mobile/pairing boundaries.
 
 [Implicit state-machine inventory](STATE_MACHINES.md): 36 native/shared regions, seven browser-reference regions, transitions, ownership and open risks.
 

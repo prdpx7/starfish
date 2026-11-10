@@ -2,7 +2,7 @@
 
 These instructions apply throughout this repository, regardless of agent/model. The current user's instructions take precedence. Use the same product intent, visual standards and validation process for every model; do not substitute a simpler design because of model choice.
 
-Read [the session handoff](docs/HANDOFF.md) first when resuming work; it records current runtime/build details and unfinished integration boundaries. The latest user decision is [optional proxy plus direct configuration](docs/CLIENT_ARCHITECTURE.md): a Go backend supplies one private connection URL for simple setup; advanced users can configure individual services. Jellyfin and Seerr are the first proxy integrations. Preserve Kotlin clients and local SQLite state.
+Read [the session handoff](docs/HANDOFF.md) first when resuming work; it records current runtime/build details and unfinished integration boundaries. The latest user decision is [direct servers plus phone-assisted setup](docs/CLIENT_ARCHITECTURE.md): do not build or require a Finesse backend proxy. Use the existing Jellyfin/Seerr/Prowlarr/Radarr/qBittorrent servers. A native mobile companion and secure QR setup are planned; do not claim them shipped. Preserve Kotlin clients, encrypted per-device credentials and local SQLite state.
 
 ## Read before changing the product
 
@@ -16,7 +16,8 @@ The first four documents are the canonical product specification. The API audit 
 
 ## Delivery and engineering decisions
 
-- Ship Android TV first. Use Kotlin Multiplatform for shared domain/data and direct existing-service API integration, Compose for TV for the interface, Media3 for playback and client-local SQLite for suitable persistent state. Phone and iOS follow. The user now authorizes the optional Go proxy in `services/proxy/`. All editing/builds/tests and Pi cross-compilation happen on this development machine; deployment targets must be explicit. Read [TV-first architecture](docs/TV_FIRST.md).
+- Ship Android TV first. Use Kotlin Multiplatform for shared domain/data and direct existing-service API integration, Compose for TV for the interface, Media3 for playback and client-local SQLite for suitable persistent state. A mobile companion should simplify TV setup without a permanent Finesse server. All editing/builds/tests happen on this development machine; use the TV emulator first. Do not deploy or stop server components or operate the physical TV without an explicit task. Read [TV-first architecture](docs/TV_FIRST.md).
+- Audit the whole affected subsystem, not just its happy path: input/focus, visible controls, states, service contracts, persistence, lifecycle, failure/retry and resource cleanup. Keep [the feature ledger](docs/FEATURE_LEDGER.md) and handoff current with built, tested and missing behavior; world-class quality requires evidence, not labels.
 - Keep functions readable and purposeful. Prefer explicit data flow and measured optimizations. Avoid speculative layers, pass-through wrappers, unused code and comments that repeat the code. Document non-obvious invariants and tradeoffs.
 - Treat latency, frame pacing, allocations, network/disk work and decoder behavior as first-class requirements. Follow [performance policy](docs/PERFORMANCE.md). Never call an app optimal without device measurements.
 - Use commit author and committer `prdpx7 <10064324+prdpx7@users.noreply.github.com>`. Verify the repository identity before committing; do not set either identity to Codex.
@@ -51,7 +52,7 @@ An automated screenshot is not visual review. A passing test suite is not proof 
 
 ## Implementation boundaries
 
-The repository contains the browser reference (`src/`), an Android TV alpha (`apps/tv/`), KMP shared code (`shared/`) and a superseded experimental service (`services/finesse/`). Do not revive that historical service implicitly. The new optional Go proxy is in `services/proxy/`; direct API integrations remain available. Read [implementation status](docs/IMPLEMENTATION_STATUS.md) before assuming a feature is live or verified. Native builds do not establish actual TV playback or performance. `Activity` is the browser's internal page name; the user-facing label is **Requests**.
+The repository contains the browser reference (`src/`), an Android TV alpha (`apps/tv/`), KMP shared code (`shared/`) and a superseded experimental service (`services/finesse/`). Do not revive that historical service implicitly. `services/proxy/` is also historical after the 2026-11-10 direct-only decision; preserve saved-session compatibility but do not extend it or require it for new setup. Read [implementation status](docs/IMPLEMENTATION_STATUS.md) before assuming a feature is live or verified. Native builds do not establish actual TV playback or performance. `Activity` is the browser's internal page name; the user-facing label is **Requests**.
 
 `upstream/` contains research checkouts. Do not edit them to implement Finesse or run/update the user's servers just because source is available. Research default branches are not production compatibility guarantees. Use `docs/upstream-lock.json` to identify inspected revisions.
 

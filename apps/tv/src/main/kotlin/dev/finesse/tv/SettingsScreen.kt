@@ -49,9 +49,9 @@ internal fun SeerrConnection(state: LibraryState, model: LibraryModel) {
     val session = state.session ?: return
     if (session.proxyOrigin != null) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Connected through Finesse", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-            Text("Jellyfin and Seerr are managed by your server.", color = Color(0xFFB8B8B8), fontSize = 18.sp)
-            state.seerrError?.let { Text("The server connection needs attention. Sign out and reconnect with your private URL.", color = Color(0xFFF2A3A3), fontSize = 18.sp) }
+            Text("Legacy proxy connection", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Text("This saved session still uses the earlier proxy. To connect directly to Jellyfin and Seerr, sign out and enter their addresses. Existing server data is not changed.", color = Color(0xFFB8B8B8), fontSize = 18.sp)
+            state.seerrError?.let { Text("This legacy connection needs attention. Sign out to set up direct connections.", color = Color(0xFFF2A3A3), fontSize = 18.sp) }
         }
         return
     }

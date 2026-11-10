@@ -1,6 +1,6 @@
 # Finesse product principles
 
-Current architecture decision (2026-11-06): support an optional Go proxy for one-private-URL setup alongside advanced direct service configuration. Jellyfin and Seerr are the first backend integrations. See [current connection architecture](CLIENT_ARCHITECTURE.md). Earlier client-only prohibitions below are historical; the product/permission rules still apply.
+Current architecture decision (2026-11-10): use existing servers directly, not a Finesse backend proxy. Build/test on the TV emulator first. Plan a native mobile companion with secure scanned setup; per-device SQLite remains local, with existing services authoritative for shared state. See [connection architecture](CLIENT_ARCHITECTURE.md) and [feature ledger](FEATURE_LEDGER.md).
 
 Status: canonical product intent. Read with [UI specification](UI_SPEC.md), [flows and states](FLOWS_AND_STATES.md) and [build plan](BUILD_PLAN.md). Documented 2026-11-01.
 
@@ -10,7 +10,7 @@ Finesse is the one app a household opens to find something, get it into their ow
 
 The user's stated references are Netflix's familiar viewing experience and the care, restraint and coherence associated with excellent Apple product design. Translate those references into concrete decisions: fewer decisions per screen, artwork that carries the browsing experience, clear visual hierarchy, dependable interactions and precise handling of failures. Do not treat references as a request to reproduce a logo or imitate a person's writing style.
 
-**Delivery order: Android TV first, using Kotlin Multiplatform for shared logic.** Phone and iOS follow after a usable TV release. The TV app must work with a remote throughout; the shared-code strategy must not dilute that requirement.
+**Delivery order: Android TV first, using Kotlin Multiplatform for shared logic.** Build TV playback quality first; a mobile companion should then remove remote typing from setup. Full phone viewing and iOS remain subsequent work. The TV app must work with a remote throughout; the shared-code strategy must not dilute that requirement.
 
 **Architecture decision:** Finesse is the client, not another backend. Integrate the existing Pi services directly from Kotlin and use bounded client-local SQLite state. All development/builds stay on the current development machine. See [client-only architecture](CLIENT_ARCHITECTURE.md), which supersedes the earlier separate-service plan.
 

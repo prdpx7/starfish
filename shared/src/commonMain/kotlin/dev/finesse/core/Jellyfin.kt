@@ -62,7 +62,7 @@ private data class LoginResult(
     @SerialName("User") val user: User,
 )
 
-class Jellyfin(private val client: HttpClient) {
+class Jellyfin(private val client: HttpClient, private val deviceName: String = "Android TV") {
     suspend fun login(
         server: String,
         username: String,
@@ -220,7 +220,7 @@ class Jellyfin(private val client: HttpClient) {
             else
                 source.transcodingUrl
                     ?: error(
-                        "This format cannot be played directly on this TV. A compatible stream is not available."
+                        "This format cannot be played directly on this device. A compatible stream is not available."
                     )
         val url = jellyfinStreamUrl(s.server, if (direct) s.server + path else path)
         val textStreams = source.streams.filter { it.type == "Subtitle" }
@@ -274,11 +274,11 @@ class Jellyfin(private val client: HttpClient) {
         if (s.proxyOrigin != null) {
             header("X-Emby-Device-Id", s.deviceId)
             header("X-Emby-Client", "Finesse")
-            header("X-Emby-Device-Name", "Android TV")
+            header("X-Emby-Device-Name", deviceName)
             header("X-Emby-Client-Version", "0.1.0")
         }
     }
 
     private fun authorization(id: String) =
-        "MediaBrowser Client=\"Finesse\", Device=\"Android TV\", DeviceId=\"$id\", Version=\"0.1.0\""
+        "MediaBrowser Client=\"Finesse\", Device=\"$deviceName\", DeviceId=\"$id\", Version=\"0.1.0\""
 }

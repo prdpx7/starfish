@@ -12,7 +12,7 @@ if [ "$("$adb" -s "$serial" shell getprop ro.boot.qemu.avd_name | tr -d '\r')" !
 fi
 folder=artifacts/player-integration
 mkdir -p "$folder"
-ffmpeg -nostdin -y -loglevel error -f lavfi -i color=c=0x141414:s=320x180:r=15 \
+ffmpeg -nostdin -y -loglevel error -f lavfi -i testsrc2=s=320x180:r=15 \
     -f lavfi -i sine=frequency=440:sample_rate=44100 -t 40 -c:v libx264 -preset ultrafast \
     -pix_fmt yuv420p -g 30 -c:a aac -b:a 48k -movflags +faststart "$folder/video.mp4"
 ffmpeg -nostdin -y -loglevel error -i "$folder/video.mp4" -c copy -hls_time 2 -hls_list_size 0 \
@@ -46,9 +46,10 @@ port="$(python3 -c "from pathlib import Path; print(int(Path('$folder/port').rea
 "$adb" -s "$serial" install -r apps/tv/build/outputs/apk/debug/tv-debug.apk
 "$adb" -s "$serial" install -r apps/tv/build/outputs/apk/androidTest/debug/tv-debug-androidTest.apk
 "$adb" -s "$serial" shell am instrument -w -r -e fixtureOrigin "http://127.0.0.1:$port" \
-    -e class dev.finesse.tv.PlaybackIntegrationTest \
+    -e class dev.finesse.tv.PlaybackIntegrationTest,dev.finesse.tv.PlayerRemoteIntegrationTest \
     dev.finesse.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$folder/instrumentation.log"
-grep -q 'OK (6 tests)' "$folder/instrumentation.log"
+grep -q 'OK (11 tests)' "$folder/instrumentation.log"
+"$adb" -s "$serial" pull /sdcard/Android/data/dev.finesse.tv/files/player-ux "$folder/"
 python3 - "$port" <<'PY'
 import json, sys, urllib.request
 from pathlib import Path
@@ -60,3 +61,14 @@ assert stats['badAuthentication'] == 0 and stats['credentialQueryRequests'] == 0
 Path('artifacts/player-integration/network-evidence.json').write_text(json.dumps(stats, indent=2))
 print('Native fixture network assertions passed:', stats)
 PY
+# Export only named fixture PNGs to the allowlisted review gallery, never logs or device data.
+render_size="$("$adb" -s "$serial" shell wm size | tr -d '\r' | awk 'END {print $NF}')"
+case "$render_size" in
+    1920x1080) label=1080p ;;
+    1280x720) label=720p ;;
+    *) exit 0 ;;
+esac
+mkdir -p artifacts/native
+for pair in paused-remote:paused hls-seek-focused:seek subtitles-picker:subtitles audio-picker:audio loading-unseekable:loading; do
+    cp "$folder/player-ux/${pair%%:*}.png" "artifacts/native/player-${pair##*:}-$label-tv.png"
+done

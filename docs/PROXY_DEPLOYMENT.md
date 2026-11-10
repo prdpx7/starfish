@@ -1,4 +1,6 @@
-# Private proxy deployment
+# Private proxy deployment — historical
+
+**Superseded direction, 2026-11-10:** direct existing servers and planned phone-assisted TV setup replace the proxy architecture. This document records the earlier deployment, not the current new-setup UI or an instruction to redeploy it. No container/state was stopped or removed in the TV-player slice; legacy saved sessions remain compatible. See [current architecture](CLIENT_ARCHITECTURE.md).
 
 Deployed on 2026-11-06 after the user requested completion of the backend deployment and native one-URL integration.
 

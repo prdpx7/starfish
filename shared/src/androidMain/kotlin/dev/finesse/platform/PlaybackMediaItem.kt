@@ -1,6 +1,6 @@
 @file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 
-package dev.finesse.tv
+package dev.finesse.platform
 
 import android.net.Uri
 import androidx.media3.common.C
@@ -12,7 +12,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlaybackException
 import dev.finesse.core.Playback
 
-internal fun Playback.mediaItem(withSubtitles: Boolean = true): MediaItem = MediaItem.Builder()
+fun Playback.mediaItem(withSubtitles: Boolean = true): MediaItem = MediaItem.Builder()
     .setUri(url)
     .setMediaId(item.id)
     .setMediaMetadata(MediaMetadata.Builder().setTitle(item.name).setDisplayTitle(item.title).build())
@@ -29,7 +29,7 @@ internal fun Playback.mediaItem(withSubtitles: Boolean = true): MediaItem = Medi
     })
     .build()
 
-internal fun Playback.subtitleFailure(error: PlaybackException): Boolean {
+fun Playback.subtitleFailure(error: PlaybackException): Boolean {
     if (error is ExoPlaybackException && error.rendererFormat?.sampleMimeType?.let(MimeTypes::isText) == true)
         return true
     var cause: Throwable? = error

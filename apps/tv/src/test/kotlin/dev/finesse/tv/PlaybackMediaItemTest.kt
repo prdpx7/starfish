@@ -2,6 +2,9 @@
 
 package dev.finesse.tv
 
+import dev.finesse.platform.mediaItem
+import dev.finesse.platform.subtitleFailure
+
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException

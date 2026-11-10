@@ -1,16 +1,17 @@
-package dev.finesse.tv
+package dev.finesse.core
 
-import dev.finesse.core.Playback
-import dev.finesse.core.Session
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-internal data class PlaybackReport(
+data class PlaybackReport(
     val session: Session,
     val playback: Playback,
     val positionMs: Long,
@@ -19,7 +20,7 @@ internal data class PlaybackReport(
 )
 
 /** In-memory only. One sender, one latest progress per session, no automatic POST retries. */
-internal class PlaybackReports(
+class PlaybackReports(
     scope: CoroutineScope,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val send: suspend (PlaybackReport) -> Unit,
@@ -31,7 +32,7 @@ internal class PlaybackReports(
         var stop: PlaybackReport? = null
     }
 
-    private val lock = Any()
+    private val lock = SynchronizedObject()
     private val pending = ArrayDeque<Pending>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var latestPlayback: Playback? = null

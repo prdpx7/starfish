@@ -36,6 +36,24 @@ class EpisodeTest {
     }
 
     @Test
+    fun playerIdentityDistinguishesEpisodesWhileBrowseTitleStaysSeriesLevel() {
+        val first = current.copy(seriesName = "A Series")
+        val second = next.copy(seriesName = "A Series")
+        assertEquals(first.title, second.title)
+        assertEquals("A Series · S1 · E2 · The Crossing", first.playbackTitle)
+        assertEquals("A Series · S1 · E3 · The Signal", second.playbackTitle)
+        assertEquals("A Series · S1 · E2–3 · The Crossing", first.copy(episodeEnd = 3).playbackTitle)
+    }
+
+    @Test
+    fun playerIdentityOmitsUnknownMetadataAndDoesNotRepeatTheEpisodeName() {
+        assertEquals("The Crossing · S1 · E2", current.playbackTitle)
+        assertEquals("The Crossing", current.copy(season = null, episode = null).playbackTitle)
+        assertEquals("The Crossing · S1 · E2", current.copy(seriesName = current.name).playbackTitle)
+        assertEquals("The Crossing", current.copy(type = "Movie").playbackTitle)
+    }
+
+    @Test
     fun watchedFlagsDoNotEraseAnUnfinishedReplayAndInvalidPositionsAreClamped() {
         val resumed = current.copy(userData = UserData(positionTicks = 600_000_000))
         assertEquals(600_000_000L, resumed.resumeTicks)

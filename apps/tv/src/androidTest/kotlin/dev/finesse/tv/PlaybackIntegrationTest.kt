@@ -2,6 +2,9 @@
 
 package dev.finesse.tv
 
+import dev.finesse.platform.createPlayer
+import dev.finesse.platform.SubtitleRecovery
+
 import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -62,11 +65,16 @@ class PlaybackIntegrationTest {
         }
         try {
             await("External subtitle never reached the real text renderer") { cues && player.isPlaying }
-            val position = main {
-                player.pause()
+            // pause() masks application state before the playback thread acknowledges its position.
+            // Establish an acknowledged, nonzero paused seek; do not compare a still-moving clock.
+            val position = 7_000L
+            main { player.pause(); player.seekTo(position) }
+            await("Paused seek did not settle") {
+                player.playbackState == Player.STATE_READY && !player.isPlaying && player.currentPosition == position
+            }
+            main {
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-                player.currentPosition
             }
             await("Off did not clear rendered cues") { !cues }
             main {

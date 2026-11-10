@@ -1,9 +1,4 @@
-package dev.finesse.tv
-
-import dev.finesse.core.MediaItem
-import dev.finesse.core.Playback
-import dev.finesse.core.Session
-import java.io.IOException
+package dev.finesse.core
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -12,8 +7,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackReportsTest {
@@ -172,7 +166,7 @@ class PlaybackReportsTest {
         val sent = mutableListOf<PlaybackReport>()
         val reports = PlaybackReports(backgroundScope, StandardTestDispatcher(testScheduler)) {
             sent += it
-            throw IOException("Fixture report unavailable")
+            throw IllegalStateException("Fixture report unavailable")
         }
         val first = playback("first")
         reports.offer(session, first, 0, false, "Playing")

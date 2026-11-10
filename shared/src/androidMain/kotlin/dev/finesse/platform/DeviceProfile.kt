@@ -1,9 +1,9 @@
-package dev.finesse.tv
+package dev.finesse.platform
 
 import android.media.MediaCodecList
 import kotlinx.serialization.json.*
 
-fun deviceProfile(): JsonObject {
+fun deviceProfile(name: String = "Finesse Android"): JsonObject {
     val decoders =
         MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filterNot { it.isEncoder }
     val video =
@@ -31,7 +31,7 @@ fun deviceProfile(): JsonObject {
                 decoders.any { d -> d.supportedTypes.any { it.equals(mime, true) } }
             }
     return buildJsonObject {
-        put("Name", "Finesse Android TV")
+        put("Name", name)
         put("MaxStreamingBitrate", 200_000_000)
         put("MaxStaticBitrate", 200_000_000)
         putJsonArray("DirectPlayProfiles") {

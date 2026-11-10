@@ -17,6 +17,7 @@ http
       let path = decodeURIComponent(
         new URL(req.url, "http://localhost").pathname,
       );
+      if (path.split("/").some(segment => segment === "." || segment === "..")) throw Error();
       if (path === "/native-review") {
         res.writeHead(302, { Location: "/artifacts/native/review.html" });
         res.end();
@@ -32,7 +33,7 @@ http
           path,
         );
       const native =
-        /^\/artifacts\/native\/(review\.html|(?:connect-tv|connect-720p-tv|connect-advanced-tv|connect-error-tv|home-tv|home-offline-empty-tv|home-offline-saved-tv|request-import-failed-tv|request-processing-tv|request-stale-tv|request-downloading-tv|request-transfer-stale-tv|request-completed-unverified-tv|settings-720p-tv|settings-1080p-tv|discovery-partial-tv|catalog-requested-tv|series-tv|series-error-tv|next-episode-tv|next-unavailable-tv|next-failed-tv|catalog-unconfirmed-tv|catalog-available-tv)\.png)$/.test(
+        /^\/artifacts\/native\/(review\.html|(?:connect-tv|connect-720p-tv|connect-error-tv|home-tv|home-offline-empty-tv|home-offline-saved-tv|request-import-failed-tv|request-processing-tv|request-stale-tv|request-downloading-tv|request-transfer-stale-tv|request-completed-unverified-tv|settings-720p-tv|settings-1080p-tv|discovery-partial-tv|catalog-requested-tv|series-tv|series-error-tv|next-episode-tv|next-unavailable-tv|next-failed-tv|catalog-unconfirmed-tv|catalog-available-tv|player-(?:paused|seek|subtitles|audio|loading)-(?:720p|1080p)-tv|player-common-(?:compatible-focused|compatible-playing|season-playing|season-confirmation|season-next)-(?:720p|1080p)-tv)\.png)$/.test(
           path,
         );
       const live = /^\/artifacts\/emulator\/(subtitles-final-clean|subtitles-final-picker|subtitles-final-off-checked|subtitles-missing-documentary)\.png$/.test(path);

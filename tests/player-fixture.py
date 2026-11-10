@@ -11,14 +11,33 @@ from urllib.parse import parse_qs, urlsplit
 
 parser = argparse.ArgumentParser()
 parser.add_argument('folder', type=Path)
+parser.add_argument('--trace', action='store_true', help='Log only synthetic fixture paths, ranges and status codes; never headers or query values')
 args = parser.parse_args()
 folder = args.folder.resolve()
-stats = {'mediaRequests': 0, 'badAuthentication': 0, 'credentialQueryRequests': 0, 'forbiddenSubtitles': 0, 'hlsSegments': 0}
+stats = {'mediaRequests': 0, 'badAuthentication': 0, 'credentialQueryRequests': 0, 'forbiddenSubtitles': 0, 'hlsSegments': 0, 'recoverableVideoFailures': 0}
 lock = threading.Lock()
+fail_retry_video = False
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
+
+    def log_request(self, code='-', size='-'):
+        if args.trace:
+            print(json.dumps({'path': urlsplit(self.path).path, 'range': self.headers.get('Range'), 'status': code}), flush=True)
+
+    def do_POST(self):
+        # Synthetic, PC-loopback fixture control only; never forwards to any service.
+        global fail_retry_video
+        if self.path != '/control/fail-retry-video' or self.headers.get('X-Emby-Token') != 'fixture-viewer':
+            self.send_error(403)
+            return
+        with lock:
+            fail_retry_video = True
+        self.send_response(204)
+        self.send_header('Connection', 'close')
+        self.send_header('Content-Length', '0')
+        self.end_headers()
 
     def do_GET(self):
         url = urlsplit(self.path)
@@ -44,6 +63,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(401)
             return
         name = url.path.rsplit('/', 1)[1]
+        if name == 'retry-video.mp4':
+            with lock:
+                denied = fail_retry_video
+                stats['recoverableVideoFailures'] += int(denied)
+            if denied:
+                self.send_error(403)
+                return
+            name = 'video.mp4'
         if name == 'slow.mp4':
             time.sleep(1)
             name = 'video.mp4'
@@ -80,12 +107,18 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_response(200)
         self.send_header('Content-Type', content_type)
+        # This HTTP/1.0 fixture closes each response. Make that explicit so the
+        # no-replay OkHttp transport cannot pool a socket the fixture has closed.
+        self.send_header('Connection', 'close')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         try:
             self.wfile.write(body)
+            if args.trace:
+                print(json.dumps({'path': url.path, 'written': len(body)}), flush=True)
         except (BrokenPipeError, ConnectionResetError):
-            pass
+            if args.trace:
+                print(json.dumps({'path': url.path, 'clientCancelled': True}), flush=True)
 
 server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
 (folder / 'port').write_text(str(server.server_port))

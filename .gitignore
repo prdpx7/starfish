@@ -13,3 +13,10 @@ local.properties
 *.pem
 *.key
 .DS_Store
+__pycache__/
+apps/ios/.build/
+apps/ios/.swiftpm/
+**/xcuserdata/
+**/DerivedData/
+*.ipa
+*.xcarchive/

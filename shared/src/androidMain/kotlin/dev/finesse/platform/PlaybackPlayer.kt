@@ -1,6 +1,6 @@
 @file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 
-package dev.finesse.tv
+package dev.finesse.platform
 
 import android.content.Context
 import android.net.Uri
@@ -22,7 +22,9 @@ import dev.finesse.core.jellyfinStreamUrl
 import java.io.IOException
 import okhttp3.OkHttpClient
 
-internal fun Playback.dataSourceFactory(transport: OkHttpClient): DataSource.Factory =
+const val SEEK_STEP_MS = 10_000L
+
+fun Playback.dataSourceFactory(transport: OkHttpClient): DataSource.Factory =
     ResolvingDataSource.Factory(
         OkHttpDataSource.Factory(transport.newBuilder().followRedirects(false).followSslRedirects(false).build())
             .setDefaultRequestProperties(headers)
@@ -37,11 +39,13 @@ internal fun Playback.dataSourceFactory(transport: OkHttpClient): DataSource.Fac
     }
 
 /** The caller attaches session/error listeners before preparing or starting playback. */
-internal fun Playback.createPlayer(context: Context, transport: OkHttpClient): ExoPlayer =
+fun Playback.createPlayer(context: Context, transport: OkHttpClient): ExoPlayer =
     ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory(transport)))
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
+        .setSeekBackIncrementMs(SEEK_STEP_MS)
+        .setSeekForwardIncrementMs(SEEK_STEP_MS)
         .build()
         .apply {
             trackSelectionParameters = trackSelectionParameters.buildUpon()
@@ -62,16 +66,17 @@ private class PausedTextSelection(private val player: Player) : Player.Listener 
         previous = parameters
         if (!changed || player.playWhenReady || player.playbackState != Player.STATE_READY ||
             parameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) return
+        val item = player.currentMediaItem ?: return
         val position = player.currentPosition
-        if (player.duration != C.TIME_UNSET && position >= player.duration - 1) return
-        // Media3 1.6 loses the current cue on paused text re-selection and elides a same-position
-        // seek. Refresh text with adjacent seeks, ending at the exact paused position, never playing.
-        player.seekTo(position + 1)
-        player.seekTo(position)
+        // Explicit paused text changes need a renderer refresh with the video surface attached.
+        // Reprepare once at the exact position, without playing. This reload costs buffer work;
+        // Media3 1.8 also retains the cue spanning this nonzero position during extraction.
+        player.setMediaItem(item, position)
+        player.prepare()
     }
 }
 
-internal class SubtitleRecovery(
+class SubtitleRecovery(
     private val playback: Playback,
     private val player: Player,
     private val onFallback: () -> Unit = {},
