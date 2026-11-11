@@ -2,6 +2,13 @@ package dev.finesse.mobile
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -31,13 +39,29 @@ fun MobileApp(model: LibraryModel) {
     MobileContent(state, model)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MobileContent(state: LibraryState, model: LibraryModel, sample: Boolean = false) {
+    // A different viewer gets a new navigation/saveable-state lifetime, not another saved tab.
+    key(state.session?.server, state.session?.userId) { MobileSessionContent(state, model, sample) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MobileSessionContent(state: LibraryState, model: LibraryModel, sample: Boolean) {
+    val session = state.session
     var page by rememberSaveable { mutableStateOf("Home") }
     var settings by rememberSaveable { mutableStateOf(false) }
+    val screenStates = rememberSaveableStateHolder()
     val detail = state.selected != null || state.catalogTitle != null || state.request != null
-    val session = state.session
+    val route = when {
+        state.booting -> "opening"
+        session == null -> "connect"
+        settings -> "settings"
+        state.request != null -> "request:${state.request!!.id}"
+        state.catalogTitle != null -> "catalog:${state.catalogTitle!!.type}:${state.catalogTitle!!.id}"
+        state.selected != null -> "detail:${state.selected!!.id}"
+        else -> page
+    }
     val owner = LocalLifecycleOwner.current
     fun back() {
         when {
@@ -75,32 +99,42 @@ internal fun MobileContent(state: LibraryState, model: LibraryModel, sample: Boo
             }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Cinema))
         },
         bottomBar = {
-            if (session != null && !settings && !detail) NavigationBar(containerColor = Cinema) {
-                val icons = listOf(Icons.Default.Home, Icons.Default.Search, Icons.Default.FavoriteBorder, Icons.AutoMirrored.Filled.List)
-                listOf("Home", "Discover", "My List", "Requests").forEachIndexed { index, title ->
-                    NavigationBarItem(selected = page == title, onClick = { page = title },
-                        icon = { Icon(icons[index], null) }, label = { Text(title, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Ink,
-                            selectedTextColor = Ink, indicatorColor = Raised,
-                            unselectedIconColor = Secondary, unselectedTextColor = Secondary))
+            if (session != null && !settings && !detail) Surface(color = Cinema) {
+                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                    val icons = listOf(Icons.Default.Home, Icons.Default.Search, Icons.Default.FavoriteBorder, Icons.AutoMirrored.Filled.List)
+                    listOf("Home", "Discover", "My List", "Requests").forEachIndexed { index, title ->
+                        val selected = page == title
+                        Column(Modifier.weight(1f).selectable(selected = selected, role = Role.Tab, onClick = { page = title })
+                            .heightIn(min = 64.dp).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.background(if (selected) Raised else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                Icon(icons[index], null, tint = if (selected) Ink else Secondary)
+                            }
+                            // Use the whole tab width: Material's label gutters split words at large text sizes.
+                            Text(title, color = if (selected) Ink else Secondary, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.sp,
+                                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 4.dp))
+                        }
+                    }
                 }
             }
         }, containerColor = Cinema,
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (sample) Text("Sample library", color = Warning, modifier = Modifier.padding(horizontal = 20.dp))
-            when {
-                state.booting -> Loading("Opening your library…")
-                session == null -> Connect(state, model)
-                settings -> SettingsScreen(state, model)
-                state.request != null -> Journey(state, model)
-                state.catalogTitle != null -> CatalogDetail(state, model)
-                state.selected != null -> LibraryDetail(state, model)
-                page == "Discover" -> Discover(state, model)
-                page == "My List" -> LibraryList("My List", state.favorites, session, model,
-                    "Your next watch starts here. Save a title from its detail page.")
-                page == "Requests" -> Requests(state, model, onSettings = { settings = true })
-                else -> Home(state, model, onDiscover = { page = "Discover" })
+            screenStates.SaveableStateProvider(route) {
+                when {
+                    state.booting -> Loading("Opening your library…")
+                    session == null -> Connect(state, model)
+                    settings -> SettingsScreen(state, model)
+                    state.request != null -> Journey(state, model)
+                    state.catalogTitle != null -> CatalogDetail(state, model)
+                    state.selected != null -> LibraryDetail(state, model)
+                    page == "Discover" -> Discover(state, model)
+                    page == "My List" -> SavedLibrary(state, model, onDiscover = { page = "Discover" })
+                    page == "Requests" -> Requests(state, model, onSettings = { settings = true })
+                    else -> Home(state, model, onDiscover = { page = "Discover" })
+                }
             }
         }
     }

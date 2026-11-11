@@ -2,6 +2,10 @@ plugins { id("com.android.application"); kotlin("android"); kotlin("plugin.compo
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 android {
     namespace = "dev.finesse.mobile"
+    sourceSets.getByName("androidTest") {
+        java.srcDir(rootProject.file("tests/android-fixtures"))
+        assets.srcDir(rootProject.file("public"))
+    }
     compileSdk = 35
     defaultConfig {
         applicationId = "dev.finesse.mobile"

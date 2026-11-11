@@ -1,6 +1,9 @@
 package dev.finesse.mobile
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -18,7 +21,8 @@ internal val Brand = Color(0xFFF13643)
 
 @Composable
 fun MobileTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = darkColorScheme(
+    MaterialTheme(shapes = Shapes(small = RoundedCornerShape(6.dp), medium = RoundedCornerShape(8.dp),
+        large = RoundedCornerShape(12.dp), extraLarge = RoundedCornerShape(12.dp)), colorScheme = darkColorScheme(
         primary = Color(0xFFF1F1EF), onPrimary = Color(0xFF151515),
         secondary = Ink, background = Cinema, onBackground = Ink,
         surface = Color(0xFF1D1D1D), onSurface = Ink, surfaceVariant = Raised,

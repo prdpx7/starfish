@@ -2,6 +2,10 @@ plugins { id("com.android.application"); kotlin("android"); kotlin("plugin.compo
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 android {
     namespace = "dev.finesse.tv"
+    sourceSets.getByName("androidTest") {
+        java.srcDir(rootProject.file("tests/android-fixtures"))
+        assets.srcDir(rootProject.file("public"))
+    }
     compileSdk = 35
     defaultConfig { applicationId = "dev.finesse.tv"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.1.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     testOptions { unitTests.isIncludeAndroidResources = true }
