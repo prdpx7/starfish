@@ -103,6 +103,8 @@ struct ConnectScreen: View {
                     Text("Your own\nlittle cinema.").font(.largeTitle.bold())
                     Text("Sign in to your Jellyfin library. Your existing servers do the rest.").foregroundStyle(FinesseColor.secondary)
                     if let message = store.state.connectionMessage { Text(message).foregroundStyle(FinesseColor.secondary) }
+                    Text("Include http:// or https:// in server addresses, plus a port if needed.")
+                        .font(.footnote).foregroundStyle(FinesseColor.secondary)
                     ConnectionInput("Jellyfin address", value: $server, address: true)
                     ConnectionInput("Username", value: $user)
                     ConnectionInput("Password", value: $password, secret: true)
@@ -142,7 +144,7 @@ struct ConnectionInput: View {
             Text(title).font(.caption).foregroundStyle(FinesseColor.secondary)
             Group {
                 if secret { SecureField(title, text: $value).textContentType(.password).privacySensitive() }
-                else { TextField(title, text: $value).keyboardType(address ? .URL : .default) }
+                else { TextField(address ? "https://media.example.com" : title, text: $value).keyboardType(address ? .URL : .default) }
             }.textInputAutocapitalization(.never).autocorrectionDisabled().padding(12).frame(minHeight: 48)
                 .background(FinesseColor.surface, in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(FinesseColor.secondary.opacity(0.6)))

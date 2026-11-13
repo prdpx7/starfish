@@ -40,27 +40,31 @@ final class AppleKeychain {
 
 enum StorageFault: Error { case keychain(OSStatus), invalidData, database }
 
-final class AppleSessions: NSObject, SessionPersistence {
+final class AppleSessions: AppleSessionPersistence {
     private let keychain: AppleKeychain
-    init(keychain: AppleKeychain) { self.keychain = keychain }
-    func read() throws -> Session? {
+    init(keychain: AppleKeychain) { self.keychain = keychain; super.init() }
+    override func readResult() -> AppleSessionRead {
+        do { return AppleSessionRead(value: try readConnection(), error: nil) }
+        catch { return AppleSessionRead(value: nil, error: "Protected connection storage could not be read.") }
+    }
+    private func readConnection() throws -> Session? {
         guard let data = try keychain.read("connection") else { return nil }
         guard data.count <= Int(SessionCodec.shared.maxEncodedBytes), let encoded = String(data: data, encoding: .utf8) else { throw StorageFault.invalidData }
         return try SessionCodec.shared.decode(encoded: encoded)
     }
-    func save(session: Session) throws {
+    override func save(session: Session) throws {
         let encoded = try SessionCodec.shared.encode(session: session)
         try keychain.save(Data(encoded.utf8), account: "connection")
     }
     // Kotlin 2.2.20's actual Objective-C export names this requirement clear_().
-    func clear_() throws { try keychain.remove("connection") }
+    override func clear_() throws { try keychain.remove("connection") }
 }
 
-final class AppleSettings: NSObject, ClientSettings {
+final class AppleSettings: AppleClientSettings {
     private let keychain: AppleKeychain
     private let lock = NSLock()
-    init(keychain: AppleKeychain) { self.keychain = keychain }
-    func deviceId() throws -> String {
+    init(keychain: AppleKeychain) { self.keychain = keychain; super.init() }
+    override func deviceId() throws -> String {
         lock.lock(); defer { lock.unlock() }
         if let data = try keychain.read("device") {
             guard let id = String(data: data, encoding: .utf8), UUID(uuidString: id) != nil else { throw StorageFault.invalidData }
@@ -73,12 +77,16 @@ final class AppleSettings: NSObject, ClientSettings {
     private func autoplayKey(_ session: Session) -> String {
         "autoplay:" + MetadataPolicy.shared.profileKey(session: session)
     }
-    func autoplay(session: Session) throws -> Bool {
+    override func autoplayResult(session: Session) -> AppleBooleanRead {
+        do { return AppleBooleanRead(value: try readAutoplay(session), error: nil) }
+        catch { return AppleBooleanRead(value: false, error: "Protected autoplay settings could not be read.") }
+    }
+    private func readAutoplay(_ session: Session) throws -> Bool {
         guard let data = try keychain.read(autoplayKey(session)) else { return false }
         guard data == Data([0]) || data == Data([1]) else { throw StorageFault.invalidData }
         return data == Data([1])
     }
-    func setAutoplay(session: Session, enabled: Bool) throws {
+    override func setAutoplay(session: Session, enabled: Bool) throws {
         try keychain.save(Data([enabled ? 1 : 0]), account: autoplayKey(session))
     }
 }

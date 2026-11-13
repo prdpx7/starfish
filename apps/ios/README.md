@@ -1,12 +1,16 @@
-# Finesse for iPhone / iPad — source alpha, not an accepted iOS build
+# Finesse for iPhone / iPad — native alpha
 
-This is a native SwiftUI / AVFoundation client of `FinesseCore`, not an independent Swift service implementation or a web view. **No linked iOS framework/app, compiled Swift/Kotlin interoperability result, signing, installation, Apple runtime playback, or native visual review is claimed.** See [KMP delivery](../../docs/KMP_DELIVERY.md) for the evidence ledger and the Linux SDK/toolchain gates.
+This is a native SwiftUI / AVFoundation client of `FinesseCore`, not an independent Swift service implementation or a web view.
+
+**2026-11-13 verified checkpoint:** real static frameworks and all 13 Swift app files compile/link for ARM64 simulator and unsigned iPhoneOS on macOS 15.7.2 / Xcode 16.4. **92 common JVM tests, 94 native iOS Kotlin tests, six app-hosted Swift SQLite/Keychain tests and 11 Python driver tests pass.** The simulator app was launched. Local ad-hoc simulator signing needs no Apple account; physical-iPhone signing/installation has not occurred. This Mac currently has no development signing identity/provisioning profile and no connected iPhone was found. Native playback, external subtitles, full visual/accessibility/iPad acceptance and release readiness remain separate gates.
+
+Evidence: `artifacts/apple-native/20261113-210037/` and [KMP delivery](../../docs/KMP_DELIVERY.md). The dated Mac checkpoint supersedes older missing-native-build statements in the historical Linux sections below; the Linux full-app driver remains unexecuted.
 
 ## Ownership and platform boundaries
 
 - `AppStore` owns the common Kotlin `LibraryOwner` / Lifecycle `LibraryModel`, its state observation and the long-lived Darwin client. Kotlin owns authorization, library/search/favorites, acquisition/readiness, episode continuation, cancellation, recovery negotiation and report ordering.
 - `Finesse/Views/` provides native touch presentation: direct connection, Home, Discover, My List, title/episodes, Requests/journey, service settings, local autoplay and storage controls. Secrets are transient form state; signing out is not a server-library reset.
-- `AppleSessions` and `AppleSettings` use device-local, non-synchronizing Keychain items. Secure-store errors are not treated as a missing connection. Common `SessionCodec` bounds encoded sessions; the pre-decode UTF-8 data-size check also consumes its exported `maxEncodedBytes`, not a separate Swift policy constant. Common `MetadataPolicy` owns profile identity and cache budgets.
+- `AppleSessions` and `AppleSettings` use device-local, non-synchronizing Keychain items. Apple-only Kotlin bases bridge object results into the common throwing contracts because Swift cannot implement Objective-C throwing requirements returning nullable objects or primitive `Bool`. Secure-store errors are not treated as a missing connection or autoplay off. Common `SessionCodec` bounds encoded sessions; the pre-decode UTF-8 data-size check also consumes its exported `maxEncodedBytes`, not a separate Swift policy constant. Common `MetadataPolicy` owns profile identity and cache budgets.
 - `AppleMetadata` uses protected, evictable SQLite metadata with lease invalidation, per-viewer/service scope, expiry, LRU and total/entry bounds. No SQLite file is synchronized to another device. Jellyfin remains the source of acknowledged progress and library favorites.
 - `ApplePlayback` adapts actual AVPlayer facts to the common model and reporter: start, pause/seek/progress, completion, foreground/interruption handling, retry and next episode. These Apple API interactions are written but **not runtime-tested**.
 
@@ -31,16 +35,21 @@ python3 apps/ios/project.py --check
 
 This checks source membership/generated references, not Swift types, bridge labels or Xcode configuration validity. `Configuration/Config.xcconfig` is the single app identity/version/minimum-OS/compiler-settings source for Xcode and the Linux driver; generated project references and the native test-host identity derive from it. The project has no embedded keys, developer account/team or signing material. Native dependency is the static `FinesseCore` framework; SQLite is the system library. The Xcode pre-build phase uses Kotlin's `:shared:embedAndSignAppleFrameworkForXcode` integration.
 
-On the later Xcode host, with JDK 21 installed, an initial unsigned simulator build is:
+On the Xcode host, use JDK 21 and a build-local `DEVELOPER_DIR` pointing to Xcode 16.4; there is no need to upgrade macOS or change global `xcode-select`. Build the simulator with local ad-hoc signing so Keychain works:
 
 ```sh
 xcodebuild -project apps/ios/Finesse.xcodeproj -scheme Finesse \
   -configuration Debug -sdk iphonesimulator \
   -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath "$PWD/artifacts/apple-xcode" CODE_SIGNING_ALLOWED=NO build
+  -derivedDataPath "$PWD/artifacts/apple-xcode" \
+  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build
 ```
 
-Then select an installed simulator (`xcrun simctl list devices available`) and run `xcodebuild ... -destination 'platform=iOS Simulator,id=<UDID>' CODE_SIGNING_ALLOWED=NO test`. The four authored storage tests cover replacement/timestamps, viewer/lease isolation, eviction/expiry and isolated Keychain session/settings. **They have not run.** The simulator build itself is also unverified; exported Kotlin types/labels and native API use remain compiler acceptance gates. Device signing/distribution is separate.
+Select an isolated installed simulator (`xcrun simctl list devices available`) and run the same command with `-destination 'platform=iOS Simulator,id=<UDID>'` and `test` instead of `build`. All six storage tests pass: replacement/timestamps, viewer/lease isolation, eviction/expiry, isolated Keychain round-trip and malformed session/autoplay failures through the common protocols. `CODE_SIGNING_ALLOWED=NO` is sufficient to compile/link but fails simulator Keychain access (-34018); it is not a usable runtime configuration for these tests. Avoid running test suites over the user's interactive simulator session.
+
+The checkpoint used exact cached Gradle 8.11.1 after the pinned wrapper download timed out. The local evidence records the framework command/environment and subsequent Xcode reuse with `OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED=YES`; only skip the Xcode Kotlin phase after freshly building the matching framework/SDK/configuration. Gradle/Kotlin pins and wrapper checksums are unchanged. Ordinary Xcode builds use the checked-in wrapper once its distribution is available.
+
+Server addresses must include `http://` or `https://` and any required port. A missing scheme now fails locally before sending credentials or saving a connection, rather than appearing as an unreachable library. Device signing/distribution remains separate; free Personal-Team signing still requires an Apple Account, provisioning and a compatible connected iPhone.
 
 For Linux final cross-linking, first supply a **local, legitimately obtained Xcode archive/SDK**. The repository now deliberately pins **Kotlin 2.2.20** for all Kotlin plugins/native compilers through `gradle.properties`; xcross reads that same property and supports verified downloads for it. AGP 8.10.1 supplies the compatible Android D8/R8 toolchain; isolated and production-path Android/KLIB validation passed. The isolated patched bootstrap is now installed through the unmodified, pinned xcross installer and recognized by its released CLI; Gradle's compiler is unchanged. This resolves selection and bootstrap installation, not SDK availability or proven cross-link compatibility. Set `KONAN_DATA_DIR="$PWD/artifacts/multiplatform/xcross-konan"` on xcross commands so its patched compiler/bootstrap never replaces Gradle's standard compiler cache. No Apple password or unofficial SDK mirror is required or appropriate. Existing successful Apple KLIB compilation is not a framework. `xcross compose build --framework` currently stops at SDK resolution. Its released Swift-host detector has now been tested and **does not discover this app**; do not treat bare `xcross compose build` as an app build recipe. A stock Apple simulator cannot run on Linux. Do not convert these limitations into a blanket claim that Apple source cannot compile here.
 
@@ -81,7 +90,7 @@ A real **Kotlin 2.2.20** header now exports from the current iosArm64 KLIB using
 
 The subsequent shared lifetime fix uses reference identity for completion, preventing an equal disposed playback descriptor from completing its replacement. Five new common model tests pass on JVM; common test sources also compile to KLIBs for **all three Apple targets** with standard Kotlin 2.2.20. That is compilation of portable test code, **not native Apple test execution** or Swift/KMP app typing/linking. The core was genuinely re-exported after its IR changed; the header remains the same 4,156 lines/hash and still has no binary. Current artifact audit: `artifacts/multiplatform/episode-recovery/`. No Swift source changed, so the existing Foundation/host/syntax/project evidence remains matching rather than being relabeled a fresh iOS build.
 
-Current-header review corrected `AppleSessions` to implement the actual `SessionPersistence.clear_()` requirement. The refreshed header also verifies `SessionCodec.maxEncodedBytes` as the shared scalar property used by the pre-decode guard; no Swift-local size policy is introduced. Its authored storage test now calls through the shared protocol; that test remains uncompiled/unexecuted. Other core selector contracts have been inspected, but actual Swift/KMP and Apple API type checking still require the legitimate SDK.
+Historical current-header review corrected `AppleSessions` to implement the actual `SessionPersistence.clear_()` requirement and verified the shared `SessionCodec.maxEncodedBytes` scalar. The later Xcode checkpoint above now compiles the full actual bridge and executes protocol-typed storage tests; no Swift-local size or recovery policy is introduced.
 
 ## Checks that actually run on Linux
 
@@ -97,12 +106,12 @@ SwiftPM compiles and executes the **real production** `HLSPlaylist.swift` and `R
 
 ## Protected-connection recovery source
 
-SwiftUI consumes the common KMP confirmation/removal commands and pending-removal state, rather than implementing a second storage-recovery policy. Unreadable storage is not a missing account: credential fields stay hidden until verified removal, Back/Keep cancels, and a failed removal retries deletion rather than restoring the previous viewer. This is local connection removal, not server-side credential revocation or a reset of identity/preferences. Shared tests and Android window/persistence fixtures cover the policy; the Swift alert/Keychain path remains uncompiled and unexecuted against actual Apple APIs. In-model removal intent is not a crash-durable tombstone.
+SwiftUI consumes the common KMP confirmation/removal commands and pending-removal state, rather than implementing a second storage-recovery policy. Unreadable storage is not a missing account: credential fields stay hidden until verified removal, Back/Keep cancels, and a failed removal retries deletion rather than restoring the previous viewer. This is local connection removal, not server-side credential revocation or a reset of identity/preferences. Shared tests and Android window/persistence fixtures cover the policy. The Swift alert/Keychain code now compiles, and six real Apple storage tests pass; native alert interaction and the full recovery journey remain unverified. In-model removal intent is not a crash-durable tombstone.
 
 ## Required acceptance before calling this delivered
 
-1. Link the framework, compile all Swift against its actual exported headers and link the app.
-2. Execute storage/Keychain/lease tests and explicit failure injection.
+1. Framework/full Swift/app linking now passes for ARM64 simulator and unsigned iPhoneOS; retain this gate on changes.
+2. Six storage/Keychain/lease tests now pass, including malformed-data injection; add locked/unavailable-store and broader recovery/lifecycle acceptance.
 3. Run direct service/credential-routing and real AVPlayer fixture tests: range/HLS, pause/seek/tracks, lifecycle, retry, completion and canceled autoplay.
 4. Implement/authenticate external subtitles and review iPhone/iPad portrait/landscape, Dynamic Type, VoiceOver, safe areas and native control overlays with screenshots and interaction.
 5. Audit HTTP/local-network/ATS and privacy declarations against the final binary; current user-configurable LAN HTTP policy is alpha-wide and not a release security claim. Add production icon, signing and distribution.

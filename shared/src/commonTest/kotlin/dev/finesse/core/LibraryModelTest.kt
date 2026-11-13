@@ -124,6 +124,19 @@ class LibraryModelTest {
         assertEquals(0, store.writes)
     }
 
+    @Test fun bareServerNameShowsAnAddressErrorWithoutSendingCredentialsOrSavingAConnection() = runTest {
+        val requests = Channel<HttpRequestData>(64)
+        val store = Sessions(null)
+        val model = owner(store, requests = requests).model
+        await(model) { !it.booting }
+        model.login("jellyfin.local", "Fixture", "transient-password")
+        val finished = await(model) { !it.busy && (it.error != null || it.session != null) }
+        assertNull(finished.session)
+        assertEquals("Include http:// or https:// in the server address.", finished.error)
+        assertEquals(0, store.writes)
+        assertTrue(requests.tryReceive().isFailure)
+    }
+
     @Test fun platformIdentityAndPerDeviceSessionAreUsedAtSharedSignIn() = runTest {
         val requests = Channel<HttpRequestData>(64)
         val store = Sessions(null)

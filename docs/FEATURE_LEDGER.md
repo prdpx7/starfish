@@ -1,6 +1,10 @@
 # Feature ledger and subsystem acceptance
 
-Updated 2026-11-10. This is the working inventory of what we built, the evidence surface and what remains. **Built does not mean release-verified.** Use the canonical UI/flow specifications for requirements and [handoff](HANDOFF.md) for exact run artifacts. Update this ledger when changing a subsystem, including its failure paths—not only its successful screen.
+Updated 2026-11-13. This is the working inventory of what we built, the evidence surface and what remains. **Built does not mean release-verified.** Use the canonical UI/flow specifications for requirements and [handoff](HANDOFF.md) for exact run artifacts. Update this ledger when changing a subsystem, including its failure paths—not only its successful screen.
+
+## Native iPhone build checkpoint — 2026-11-13
+
+Real ARM64 simulator and unsigned iPhoneOS framework/app compilation now pass on macOS 15.7.2 / Xcode 16.4. **92 common JVM + 94 native iOS Kotlin + six Swift SQLite/Keychain + 11 Python driver tests pass.** Apple-only storage base adapters fix actual Swift/Objective-C throwing-witness errors without treating unreadable storage as signed out or autoplay off. Ad-hoc simulator signing enables real Keychain tests without an Apple account; this is not device provisioning. Shared address validation now rejects missing HTTP(S) schemes before transmitting credentials; two failing-before regressions pass, and connection copy explains the required format. Evidence: `artifacts/apple-native/20261113-210037/` and [handoff](HANDOFF.md). Native launch was checked; no AVPlayer/live-service, full visual/accessibility, signing/distribution or physical-iPhone acceptance follows. The user canceled further screenshot work. Older Apple-source-only statements below describe prior checkpoints and are superseded by this dated build evidence.
 
 ## Native browsing UX checkpoint — 2026-11-11
 

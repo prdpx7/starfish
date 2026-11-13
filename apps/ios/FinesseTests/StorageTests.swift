@@ -7,13 +7,14 @@ final class StorageTests: XCTestCase {
         Session(server: "https://fixture.invalid", token: "fixture-token", userId: user, userName: "Sample viewer", deviceId: "device",
                 seerrUrl: nil, seerrCookie: nil, seerrUserId: nil, radarr: nil, prowlarr: nil, downloader: nil, proxyOrigin: nil)
     }
-    private func cache(_ clock: @escaping () -> Int64 = { 1_800_000_000_000 }) -> (AppleMetadata, URL) {
+    private func cache(_ clock: @escaping () -> Int64 = { 1_800_000_000_000 }) -> AppleMetadata {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        return (AppleMetadata(file: folder.appendingPathComponent("metadata.sqlite"), now: clock), folder)
+        addTeardownBlock { try FileManager.default.removeItem(at: folder) }
+        return AppleMetadata(file: folder.appendingPathComponent("metadata.sqlite"), now: clock)
     }
     func testReplacingSnapshotKeepsOnlyCurrentRowsAndOriginalTimestamp() {
         var now: Int64 = 1_800_000_000_000
-        let (cache, folder) = cache { now }; defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = cache { now }
         let lease = cache.activate(session: session())
         cache.write(lease: lease, name: "home", json: "first")
         now += 500
@@ -23,7 +24,7 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(cache.read(lease: lease, name: "home")?.savedAt, now)
     }
     func testLeaseRejectsLateReadsAndWritesAfterViewerReplacement() {
-        let (cache, folder) = cache(); defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = cache()
         let old = cache.activate(session: session())
         cache.write(lease: old, name: "home", json: "private")
         let next = cache.activate(session: session("other"))
@@ -38,7 +39,7 @@ final class StorageTests: XCTestCase {
     }
     func testExpiryEntrySizeAndLruBoundActuallyEvict() {
         var now: Int64 = 1_800_000_000_000
-        let (cache, folder) = cache { now }; defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = cache { now }
         let lease = cache.activate(session: session())
         for index in 0...Int(MetadataPolicy.shared.maxEntries) {
             cache.write(lease: lease, name: "row\(index)", json: "value"); now += 1
@@ -49,6 +50,25 @@ final class StorageTests: XCTestCase {
         XCTAssertNil(cache.read(lease: lease, name: "row1"))
         now += MetadataPolicy.shared.maxAgeMillis + 1
         XCTAssertNil(cache.read(lease: lease, name: "row2"))
+    }
+    func testUnreadableSessionThrowsThroughTheCommonProtocolInsteadOfReturningSignedOut() throws {
+        let keychain = AppleKeychain(service: "dev.finesse.tests.\(UUID().uuidString)")
+        let sessions: SessionPersistence = AppleSessions(keychain: keychain)
+        defer { try? sessions.clear_() }
+        XCTAssertNil(try sessions.read())
+        try keychain.save(Data([0xff]), account: "connection")
+        XCTAssertThrowsError(try sessions.read())
+        XCTAssertEqual(try keychain.read("connection"), Data([0xff]))
+    }
+    func testUnreadableAutoplayThrowsThroughTheCommonProtocolInsteadOfReturningOff() throws {
+        let keychain = AppleKeychain(service: "dev.finesse.tests.\(UUID().uuidString)")
+        let settings: ClientSettings = AppleSettings(keychain: keychain)
+        let account = "autoplay:" + MetadataPolicy.shared.profileKey(session: session())
+        defer { try? keychain.remove(account) }
+        XCTAssertFalse(try settings.autoplay(session: session()))
+        try keychain.save(Data([2]), account: account)
+        XCTAssertThrowsError(try settings.autoplay(session: session()))
+        XCTAssertEqual(try keychain.read(account), Data([2]))
     }
     func testKeychainSessionAndSettingsStayInAnIsolatedTestService() throws {
         let keychain = AppleKeychain(service: "dev.finesse.tests.\(UUID().uuidString)")

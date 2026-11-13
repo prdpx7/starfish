@@ -1,6 +1,12 @@
 # Implementation status: native clients
 
-Updated 2026-11-10. This records implemented boundaries, not completion of the canonical product specification.
+Updated 2026-11-13. This records implemented boundaries, not completion of the canonical product specification.
+
+## Current Apple build checkpoint — 2026-11-13
+
+The real static Kotlin framework and all Swift app sources now compile/link with Xcode 16.4 on macOS 15.7.2 ARM64, for simulator and unsigned iPhoneOS. Validation passes **92 common JVM tests, 94 native iOS Kotlin tests, six actual Swift SQLite/Keychain tests and 11 Python driver tests**. The simulator app was launched; local ad-hoc signing is required for Keychain execution, but no Apple account or device signing was used. Apple-only storage bridges preserve failure versus empty/off semantics; explicit HTTP(S) address validation now prevents misleading bare-hostname requests. Evidence and final logs: `artifacts/apple-native/20261113-210037/`, [handoff](HANDOFF.md), [Apple README](../apps/ios/README.md).
+
+This supersedes older Linux-only claims below that Apple imports/linking/storage execution have never passed. The Linux app driver remains unexecuted. Native playback/relay/sidecars, broad UI/accessibility/iPad acceptance, live sign-in/reporting, signing/distribution and physical-iPhone performance remain unverified. No further screenshots are requested; no server or physical-device changes occurred.
 
 ## Architecture
 

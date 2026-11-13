@@ -31,6 +31,9 @@ fun HttpClientConfig<*>.finesseDefaults() {
 
 fun serverUrl(input: String): String {
     val value = input.trim().trimEnd('/')
+    require(value.startsWith("http://", ignoreCase = true) || value.startsWith("https://", ignoreCase = true)) {
+        "Include http:// or https:// in the server address."
+    }
     val url = Url(value)
     require(url.protocol == URLProtocol.HTTPS || url.protocol == URLProtocol.HTTP) {
         "Use an http:// or https:// server address."

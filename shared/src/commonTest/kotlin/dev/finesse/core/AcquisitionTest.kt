@@ -88,6 +88,15 @@ class AcquisitionTest {
     }
 
     @Test
+    fun serverAddressesNeedAnExplicitHttpScheme() {
+        assertEquals("http://library.local:8096/base", serverUrl(" http://library.local:8096/base/ "))
+        for (address in listOf("jellyfin.local", "192.168.1.20:8096", "//library.local", "/library", "http:library.local")) {
+            val failure = assertFailsWith<IllegalArgumentException>(address) { serverUrl(address) }
+            assertEquals("Include http:// or https:// in the server address.", failure.message)
+        }
+    }
+
+    @Test
     fun credentialsAndQueriesAreNotServerAddresses() {
         assertEquals("https://example.com/jellyfin", serverUrl(" https://example.com/jellyfin/ "))
         assertFails { serverUrl("https://user:password@example.com") }
