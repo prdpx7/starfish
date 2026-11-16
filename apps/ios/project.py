@@ -46,18 +46,18 @@ app = Ref(hashlib.sha256(b"app").hexdigest()[:24].upper())
 tests = Ref(hashlib.sha256(b"tests").hexdigest()[:24].upper())
 source_refs = []
 app_sources, test_sources = [], []
-for folder, members in [("Finesse", app_sources), ("FinesseTests", test_sources)]:
+for folder, members in [("Elanor", app_sources), ("ElanorTests", test_sources)]:
     for path in sorted((ROOT / folder).rglob("*.swift")):
         relative = path.relative_to(ROOT).as_posix()
         file = add(relative, "PBXFileReference", lastKnownFileType="sourcecode.swift", path=relative, sourceTree="<group>")
         source_refs.append(file)
         members.append(add("build:" + relative, "PBXBuildFile", fileRef=file))
-privacy = add("privacy", "PBXFileReference", lastKnownFileType="text.xml", path="Finesse/PrivacyInfo.xcprivacy", sourceTree="<group>")
+privacy = add("privacy", "PBXFileReference", lastKnownFileType="text.xml", path="Elanor/PrivacyInfo.xcprivacy", sourceTree="<group>")
 info = add("info", "PBXFileReference", lastKnownFileType="text.plist.xml", path="Info.plist", sourceTree="<group>")
 config = add("app config", "PBXFileReference", lastKnownFileType="text.xcconfig", path="Configuration/Config.xcconfig", sourceTree="<group>")
 app_settings = settings(ROOT)
-app_product = add("product:app", "PBXFileReference", explicitFileType="wrapper.application", path="Finesse.app", sourceTree="BUILT_PRODUCTS_DIR")
-test_product = add("product:tests", "PBXFileReference", explicitFileType="wrapper.cfbundle", path="FinesseTests.xctest", sourceTree="BUILT_PRODUCTS_DIR")
+app_product = add("product:app", "PBXFileReference", explicitFileType="wrapper.application", path="Elanor.app", sourceTree="BUILT_PRODUCTS_DIR")
+test_product = add("product:tests", "PBXFileReference", explicitFileType="wrapper.cfbundle", path="ElanorTests.xctest", sourceTree="BUILT_PRODUCTS_DIR")
 products = add("products", "PBXGroup", children=[app_product, test_product], name="Products", sourceTree="<group>")
 main = add("main", "PBXGroup", children=source_refs + [info, privacy, config, products], sourceTree="<group>")
 
@@ -81,8 +81,8 @@ framework_path = "$(SRCROOT)/../../shared/build/xcode-frameworks/$(CONFIGURATION
 app_configs = configs("app", dict(INFOPLIST_FILE="Info.plist", GENERATE_INFOPLIST_FILE="NO", TARGETED_DEVICE_FAMILY="1,2",
     SUPPORTED_PLATFORMS="iphoneos iphonesimulator", CODE_SIGN_STYLE="Automatic",
     FRAMEWORK_SEARCH_PATHS=["$(inherited)", framework_path],
-    OTHER_LDFLAGS=["$(inherited)", "-framework", "FinesseCore", "-lsqlite3", "-lc++", "-ObjC"]))
-test_configs = configs("tests", dict(PRODUCT_BUNDLE_IDENTIFIER=app_settings["PRODUCT_BUNDLE_IDENTIFIER"] + ".tests", PRODUCT_NAME="FinesseTests",
+    OTHER_LDFLAGS=["$(inherited)", "-framework", "ElanorCore", "-lsqlite3", "-lc++", "-ObjC"]))
+test_configs = configs("tests", dict(PRODUCT_BUNDLE_IDENTIFIER=app_settings["PRODUCT_BUNDLE_IDENTIFIER"] + ".tests", PRODUCT_NAME="ElanorTests",
     GENERATE_INFOPLIST_FILE="YES", TARGETED_DEVICE_FAMILY="1,2", CODE_SIGN_STYLE="Automatic",
     FRAMEWORK_SEARCH_PATHS=["$(inherited)", framework_path], OTHER_LDFLAGS=["$(inherited)", "-lsqlite3"],
     TEST_HOST=f"$(BUILT_PRODUCTS_DIR)/{app_settings['PRODUCT_NAME']}.app/{app_settings['PRODUCT_NAME']}", BUNDLE_LOADER="$(TEST_HOST)"))
@@ -98,13 +98,13 @@ shell = phase("kmp framework", "PBXShellScriptBuildPhase", name="Build shared Ko
 app_phases = [shell, phase("app sources", "PBXSourcesBuildPhase", files=app_sources),
               phase("app frameworks", "PBXFrameworksBuildPhase", files=[]),
               phase("app resources", "PBXResourcesBuildPhase", files=[add("privacy build", "PBXBuildFile", fileRef=privacy)])]
-proxy = add("app proxy", "PBXContainerItemProxy", containerPortal=project, proxyType=1, remoteGlobalIDString=app, remoteInfo="Finesse")
+proxy = add("app proxy", "PBXContainerItemProxy", containerPortal=project, proxyType=1, remoteGlobalIDString=app, remoteInfo="Elanor")
 dependency = add("test dependency", "PBXTargetDependency", target=app, targetProxy=proxy)
 objects[app] = dict(isa="PBXNativeTarget", buildConfigurationList=app_configs, buildPhases=app_phases, buildRules=[], dependencies=[],
-    name="Finesse", productName="Finesse", productReference=app_product, productType="com.apple.product-type.application")
+    name="Elanor", productName="Elanor", productReference=app_product, productType="com.apple.product-type.application")
 objects[tests] = dict(isa="PBXNativeTarget", buildConfigurationList=test_configs,
     buildPhases=[phase("test sources", "PBXSourcesBuildPhase", files=test_sources), phase("test frameworks", "PBXFrameworksBuildPhase", files=[])],
-    buildRules=[], dependencies=[dependency], name="FinesseTests", productName="FinesseTests", productReference=test_product,
+    buildRules=[], dependencies=[dependency], name="ElanorTests", productName="ElanorTests", productReference=test_product,
     productType="com.apple.product-type.bundle.unit-test")
 objects[project] = dict(isa="PBXProject", attributes={"LastUpgradeCheck": "1600", "BuildIndependentTargetsInParallel": "YES"},
     buildConfigurationList=project_configs, compatibilityVersion="Xcode 14.0", developmentRegion="en", knownRegions=["en", "Base"],
@@ -115,17 +115,17 @@ scheme = ET.Element("Scheme", LastUpgradeVersion="1600", version="1.3")
 
 def buildable(parent, target, name):
     ET.SubElement(parent, "BuildableReference", BuildableIdentifier="primary", BlueprintIdentifier=target,
-                  BuildableName=name, BlueprintName=name.split(".")[0], ReferencedContainer="container:Finesse.xcodeproj")
+                  BuildableName=name, BlueprintName=name.split(".")[0], ReferencedContainer="container:Elanor.xcodeproj")
 
 build = ET.SubElement(scheme, "BuildAction", parallelizeBuildables="YES", buildImplicitDependencies="YES")
 entry = ET.SubElement(ET.SubElement(build, "BuildActionEntries"), "BuildActionEntry", buildForTesting="YES", buildForRunning="YES", buildForProfiling="YES", buildForArchiving="YES", buildForAnalyzing="YES")
-buildable(entry, app, "Finesse.app")
+buildable(entry, app, "Elanor.app")
 test = ET.SubElement(scheme, "TestAction", buildConfiguration="Debug", selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB", selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB", shouldUseLaunchSchemeArgsEnv="YES")
-buildable(ET.SubElement(ET.SubElement(test, "Testables"), "TestableReference", skipped="NO"), tests, "FinesseTests.xctest")
+buildable(ET.SubElement(ET.SubElement(test, "Testables"), "TestableReference", skipped="NO"), tests, "ElanorTests.xctest")
 launch = ET.SubElement(scheme, "LaunchAction", buildConfiguration="Debug", selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB", selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.LLDB", launchStyle="0", useCustomWorkingDirectory="NO", ignoresPersistentStateOnLaunch="NO", debugDocumentVersioning="YES", allowLocationSimulation="YES")
-buildable(ET.SubElement(launch, "BuildableProductRunnable", runnableDebuggingMode="0"), app, "Finesse.app")
+buildable(ET.SubElement(launch, "BuildableProductRunnable", runnableDebuggingMode="0"), app, "Elanor.app")
 profile = ET.SubElement(scheme, "ProfileAction", buildConfiguration="Release", shouldUseLaunchSchemeArgsEnv="YES", savedToolIdentifier="", useCustomWorkingDirectory="NO", debugDocumentVersioning="YES")
-buildable(ET.SubElement(profile, "BuildableProductRunnable", runnableDebuggingMode="0"), app, "Finesse.app")
+buildable(ET.SubElement(profile, "BuildableProductRunnable", runnableDebuggingMode="0"), app, "Elanor.app")
 ET.SubElement(scheme, "AnalyzeAction", buildConfiguration="Debug")
 ET.SubElement(scheme, "ArchiveAction", buildConfiguration="Release", revealArchiveInOrganizer="YES")
 ET.indent(scheme)
@@ -134,7 +134,7 @@ xml = ET.tostring(scheme, encoding="unicode", xml_declaration=True) + "\n"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--check", action="store_true")
 args = parser.parse_args()
-for name, content in [("Finesse.xcodeproj/project.pbxproj", pbx), ("Finesse.xcodeproj/xcshareddata/xcschemes/Finesse.xcscheme", xml)]:
+for name, content in [("Elanor.xcodeproj/project.pbxproj", pbx), ("Elanor.xcodeproj/xcshareddata/xcschemes/Elanor.xcscheme", xml)]:
     path = ROOT / name
     if args.check:
         if not path.exists() or path.read_text() != content:

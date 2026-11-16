@@ -1,10 +1,20 @@
-# Finesse build plan and agent execution guide
+# Elanor build plan and agent execution guide
 
-Current architecture decision (2026-11-10): existing servers directly, no Finesse backend proxy. Build and validate the TV subsystem in the emulator first, then a native mobile companion with secure QR configuration transfer. Historical proxy work is not the chosen direction and has not been undeployed. See [connection architecture](CLIENT_ARCHITECTURE.md) and [feature ledger](FEATURE_LEDGER.md).
+Current architecture decision (2026-11-10): existing servers directly, no Elanor backend proxy. Build and validate the TV subsystem in the emulator first, then a native mobile companion with secure QR configuration transfer. Historical proxy work is not the chosen direction and has not been undeployed. See [connection architecture](CLIENT_ARCHITECTURE.md) and [feature ledger](FEATURE_LEDGER.md).
 
 Canonical implementation sequence. The user asked for the interface/mock first, then the real app and integrations. Do not skip native playback validation just because the mock looks finished. Read [product principles](PRODUCT_GUIDE.md), [UI specification](UI_SPEC.md) and [flows/states](FLOWS_AND_STATES.md).
 
+## Current playback-measurement checkpoint
+
+Local Android diagnostics and conservative decoder-derived negotiation are implemented; see [handoff](HANDOFF.md) and [4K review](TV_4K_REVIEW.md). Candidate evidence is `artifacts/tv-playback-performance/`: 218 matching unit results, 43 native AVD executions, Android build/lint, Apple KLIBs and browser feedback. The new build has not replaced the Sony/download APK. Next acceptance is installed-server negotiation and an agreed physical-TV 4K measurement window, not blind buffer tuning. Audio/output policy and sustained playback remain open.
+
 ## Current architecture override
+
+**2026-11-16 TV quality review:** [the released Jellyfin Android TV comparison](JELLYFIN_TV_COMPARISON.md) supplies source-backed UI/UX/engineering gaps and a proposed sequence: complete the core viewing journey, correct negotiation/reporting fidelity, enrich library navigation, then progressive player depth and assisted setup. It does not replace the product specification, claim those features shipped, authorize physical-TV interruption or require a backend/framework rewrite. The first bounded viewing-quality implementation now passes 38 final-APK native executions across 1080p/720p, including the formerly failing compact layout. Role-specific artwork, library detail, pause controls, optional chapters and typed method reporting are built; remaining comparison gaps are not declared delivered. See [handoff](HANDOFF.md) and `artifacts/tv-quality/`.
+
+**Approved palette:** vivid cinema yellow (`#F5C518`) on neutral charcoal (`#161616`), with light primary actions and focus, neutral transfer meters and separate readiness/attention/error roles. Follow [UI tokens](UI_SPEC.md#2-design-tokens) and [branding boundaries](BRANDING.md); browser studies are proposals, not native runtime evidence.
+
+**2026-11-14 identity update:** Elanor is the product and source/module/app identity, not just a display label. [Branding boundaries](BRANDING.md) describe the new application IDs, separate-install behavior and retained evidence identifiers. The dated Mac results below precede the namespace rename and do not validate a new Elanor framework/app link.
 
 **2026-11-13 native build update:** ARM64 simulator and unsigned iPhoneOS frameworks/full Swift app now compile/link on macOS 15.7.2 / Xcode 16.4. Fresh 92 JVM common, 94 native iOS Kotlin and six Swift SQLite/Keychain tests pass. Apple storage witnesses and missing-scheme address validation were corrected from actual failures. Older missing-SDK/native-build statements below are historical; the Linux full-app driver remains unexecuted. AVPlayer/live-service/sidecar/UI breadth, device signing and physical performance remain separate gates. The user has canceled further screenshot work; see [handoff](HANDOFF.md).
 
@@ -22,9 +32,9 @@ Previous TV/common-player checkpoint adds two actual PlayerScreen/common-model/D
 
 Current shared episode recovery/lifetime checkpoint: five new common model tests cover missing/gap/unavailable candidates, failed successor lookup/retry, failed next-video negotiation/manual retry, cancellation with an attempted late reply and stale EOS. The last exposed structural equality completing an equal replacement from a disposed callback; one common reference-identity guard fixes it, without platform/domain duplication. Full validation is **167 JVM/Robolectric / 53 serially rerun AVD cases**, all Android debug/test/lint/unsigned releases and three Apple main KLIBs (`artifacts/multiplatform/episode-recovery/`). Common **test** KLIBs now also compile for all three Apple targets, not execute/link. Fresh core header export has identical 4,156-line declarations/no binary. Swift sources/25 Foundation/11 host checks remain matching retained evidence, not a native Apple build. Native captures were opened; no UI changed; report/download/preview refreshed. New domain tests do not establish broad native missing/gap/fault/live/runtime acceptance. The R1–R6 audit still fails the full iOS Swift/KMP type/link requirement; legitimate SDK/Darwin resources remain needed.
 
-The user's [client-only architecture decision](CLIENT_ARCHITECTURE.md) supersedes the separate Finesse service and server-route proposals below. The Pi's existing Jellyfin/Seerr/arr services are the backend. Implement direct integrations in Kotlin and bounded client SQLite state. All edits, builds, tests and artifact generation happen on the development machine, not the Pi. Server-specific phases and routes below are historical planning, not authorization to add a Finesse backend.
+The user's [client-only architecture decision](CLIENT_ARCHITECTURE.md) supersedes the separate Elanor service and server-route proposals below. The Pi's existing Jellyfin/Seerr/arr services are the backend. Implement direct integrations in Kotlin and bounded client SQLite state. All edits, builds, tests and artifact generation happen on the development machine, not the Pi. Server-specific phases and routes below are historical planning, not authorization to add a Elanor backend.
 
-Current slice: direct viewer-scoped Seerr integration replaced `FinesseService`; bounded SQLite caching, encrypted downstream connections and direct movie transfer/import tracking are implemented. A real authorized movie request reached import, Jellyfin readiness and emulator playback. Completed Seerr status 5 is recognized without implying playback readiness or submitting duplicates. Jellyfin-delivered external text subtitles now reach Media3; SRT, Off/re-enable and seek were checked in the AVD with DirectPlay video. Missing-track/provider acquisition and broader subtitle compatibility remain separate gates. See [implementation status](IMPLEMENTATION_STATUS.md) for verified tests and the remaining search/recovery, series, subtitle and physical-device gates. The [state-machine audit](STATE_MACHINES.md) maps current ownership/transitions; the [failure matrix](FAILURE_VALIDATION.md) records offline, timeout, cancellation, subtitle faults and controlled process-death checks without claiming crash-safe unsent progress or full destination restoration.
+Current slice: direct viewer-scoped Seerr integration replaced `ElanorService`; bounded SQLite caching, encrypted downstream connections and direct movie transfer/import tracking are implemented. A real authorized movie request reached import, Jellyfin readiness and emulator playback. Completed Seerr status 5 is recognized without implying playback readiness or submitting duplicates. Jellyfin-delivered external text subtitles now reach Media3; SRT, Off/re-enable and seek were checked in the AVD with DirectPlay video. Missing-track/provider acquisition and broader subtitle compatibility remain separate gates. See [implementation status](IMPLEMENTATION_STATUS.md) for verified tests and the remaining search/recovery, series, subtitle and physical-device gates. The [state-machine audit](STATE_MACHINES.md) maps current ownership/transitions; the [failure matrix](FAILURE_VALIDATION.md) records offline, timeout, cancellation, subtitle faults and controlled process-death checks without claiming crash-safe unsent progress or full destination restoration.
 
 ## 1. Current repository map
 
@@ -46,7 +56,7 @@ Current slice: direct viewer-scoped Seerr integration replaced `FinesseService`;
 | `tests/server.test.mjs` | HTTP source/artwork parity and private-route checks | Requires a running server; use `PREVIEW_ORIGIN` |
 | `artifacts/` | Generated screenshots, reports, local logs/PIDs | Ignored outputs; no production credentials; not source of product truth |
 | `scripts/fetch-upstream.py` | Research source downloads | Records exact revisions; does not install/run server code |
-| `upstream/` | Jellyfin/Seerr/arr/qBittorrent/Bazarr research checkouts | Ignored; inspect APIs, do not implement Finesse by editing these |
+| `upstream/` | Jellyfin/Seerr/arr/qBittorrent/Bazarr research checkouts | Ignored; inspect APIs, do not implement Elanor by editing these |
 | `docs/upstream-lock.json` | Downloaded revisions/results | Use to distinguish researched head from deployed versions |
 | `docs/API_AUDIT.md` | API evidence and unresolved integration gaps | Recheck against actual installed versions before live integration |
 | `docs/REQUEST_TRACKING.md` | Source-backed request tracking rationale | Canonical UI/state details are in the newer specs |
@@ -74,7 +84,7 @@ These names are implementation references, not required architecture for native 
 - Android TV ships first with Compose for TV and Media3. Kotlin Multiplatform shares domain models, repositories, networking, acquisition normalization and platform-neutral tests. See [TV-first decision](TV_FIRST.md).
 - A native Android mobile companion should simplify TV setup after the TV playback-quality slice. Full phone viewing and iOS follow. They consume the KMP shared module. Mobile UI sharing with Compose Multiplatform is evaluated later; iOS playback remains a platform adapter.
 - Player candidates: Android Media3 and iOS AVPlayer. Prove required codec/container/subtitle coverage first; use an alternate player engine only after an explicit capability comparison.
-- No separate Finesse backend. Kotlin clients integrate directly with the existing Pi service APIs. Client-local SQLite holds bounded metadata/cache and suitable personal state, with migration and eviction policies; secure storage holds credentials.
+- No separate Elanor backend. Kotlin clients integrate directly with the existing Pi service APIs. Client-local SQLite holds bounded metadata/cache and suitable personal state, with migration and eviction policies; secure storage holds credentials.
 - Existing services remain authoritative in their areas. Native clients stream through negotiated Jellyfin URLs using user-scoped access. No service secrets are embedded in the APK. User-configured service auth belongs in encrypted, profile-scoped platform storage, not the SQLite metadata cache.
 - Metadata/artwork caching, notifications and optional remote access may involve external providers/platform infrastructure. “Backend on Pi” does not mean internet catalog/push services are magically offline.
 
@@ -85,8 +95,8 @@ apps/tv/                  Implemented alpha: Compose for TV and Media3
 shared/                   Implemented KMP Android/JVM domain/data code
 apps/android/             Later Android phone UI
 apps/ios/                 iOS/iPadOS UI and playback
-services/finesse/          Implemented initial Pi API, auth and observation service
-services/finesse/adapters/ jellyfin, seerr, radarr, sonarr, prowlarr, qbittorrent, bazarr
+services/elanor/          Implemented initial Pi API, auth and observation service
+services/elanor/adapters/ jellyfin, seerr, radarr, sonarr, prowlarr, qbittorrent, bazarr
 contracts/                Versioned schemas and compatibility fixtures
 ```
 
@@ -122,7 +132,7 @@ Exit: every implemented screen has its relevant failure/empty path, every visibl
 2. Record Pi model/RAM, NVMe free space, library/download mounts and path mappings.
 3. Inventory target Android/iOS/TV devices, network access and representative media codecs/containers/tracks.
 4. Compare installed service schemas to researched source. Pin compatible client contracts.
-5. Establish how credentials are supplied to the Finesse service without exposing their values in logs/chat or clients.
+5. Establish how credentials are supplied to the Elanor service without exposing their values in logs/chat or clients.
 6. Verify service-to-service and client-to-Jellyfin reachability independently, including intended remote/VPN access if in scope.
 7. Record unresolved compatibility gaps and the direct-play test corpus.
 
@@ -163,7 +173,7 @@ Exit: a documented device/media matrix demonstrating reliable representative pla
 7. Implement permitted retry/pause/resume/import actions with command acknowledgment and post-command observation.
 8. Test success, approval, no results, all rejected, outage, pause/stall, storage failure, failed import, scan delay and stale data.
 
-Exit: an authorized test movie can be requested and played entirely through Finesse with evidence for each handoff. Only use the user's explicitly authorized test content; this document is not a blanket request to download arbitrary titles.
+Exit: an authorized test movie can be requested and played entirely through Elanor with evidence for each handoff. Only use the user's explicitly authorized test content; this document is not a blanket request to download arbitrary titles.
 
 ### Phase 6 — Series, subtitles and continuity
 
@@ -171,7 +181,7 @@ Exit: an authorized test movie can be requested and played entirely through Fine
 2. Preserve distinct episode progress, request scope, next-up and autoplay behavior.
 3. Consume Jellyfin-delivered subtitle tracks alongside video. Add missing-language/provider handling through verified, viewer-authorized Jellyfin capabilities, without requiring another subtitle service or duplicating existing automation.
 4. Test missing tracks, fallback audio, subtitle provider errors and position preservation during changes.
-5. Use Jellyfin for acknowledged playback progress and library favorites across devices. App-only preferences/bookmarks need explicit device-transfer or a verified existing service capability; do not add a Finesse backend or pretend SQLite synchronizes itself.
+5. Use Jellyfin for acknowledged playback progress and library favorites across devices. App-only preferences/bookmarks need explicit device-transfer or a verified existing service capability; do not add a Elanor backend or pretend SQLite synchronizes itself.
 6. Verify cross-device handoff and conflict handling, including interrupted/offline sessions.
 
 Exit: season requests, partial availability, next episode and subtitle flows work on actual clients without false readiness or wrong-episode progress.
@@ -184,7 +194,7 @@ Exit: season requests, partial availability, next episode and subtitle flows wor
 4. Add deduplicated in-app events and configured platform push delivery; handle denied permissions and stale deep links.
 5. Complete foreground/background and reconnect reconciliation.
 
-Exit: daily viewing and supported recovery remain inside Finesse; unavailable or unsupported administrative repairs are explained accurately rather than hidden behind dead links.
+Exit: daily viewing and supported recovery remain inside Elanor; unavailable or unsupported administrative repairs are explained accurately rather than hidden behind dead links.
 
 ### Phase 8 — Reliability, accessibility and distribution
 
@@ -198,7 +208,7 @@ Exit: daily viewing and supported recovery remain inside Finesse; unavailable or
 
 Exit: installable tested clients with documented compatibility, recovery and migration behavior. A mock screenshot, browser APK wrapper or successful compile alone does not satisfy this gate.
 
-## 4. Superseded Finesse backend contract outline — historical only
+## 4. Superseded Elanor backend contract outline — historical only
 
 | Contract | Required meaning |
 |---|---|

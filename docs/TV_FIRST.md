@@ -1,10 +1,10 @@
 # Android TV first; Kotlin Multiplatform foundation
 
-Current architecture decision (2026-11-10): direct existing-service APIs, no Finesse backend proxy. Fix/validate TV playback in the emulator first; a native mobile companion with secure QR setup is the next setup direction. See [connection architecture](CLIENT_ARCHITECTURE.md) for built/planned boundaries.
+Current architecture decision (2026-11-10): direct existing-service APIs, no Elanor backend proxy. Fix/validate TV playback in the emulator first; a native mobile companion with secure QR setup is the next setup direction. See [connection architecture](CLIENT_ARCHITECTURE.md) for built/planned boundaries.
 
 Decision: 2026-11-01. The first outcome is an installable Android TV app. Mobile clients follow; their scaffolding must not delay usable TV playback.
 
-Finesse is the client. The Pi's existing Jellyfin/Seerr/arr services are the backend; do not introduce a separate Finesse server. See [client-only architecture](CLIENT_ARCHITECTURE.md) for migration boundaries, direct integration and local SQLite caching. All source/build/test work stays on the development machine; only existing-service network calls go to `192.168.1.20`.
+Elanor is the client. The Pi's existing Jellyfin/Seerr/arr services are the backend; do not introduce a separate Elanor server. See [client-only architecture](CLIENT_ARCHITECTURE.md) for migration boundaries, direct integration and local SQLite caching. All source/build/test work stays on the development machine; only existing-service network calls go to `192.168.1.20`.
 
 Use KMP common code for typed catalog/episode identities, direct service API contracts, repository logic, request normalization, caching policy and tests. Keep Android classes, Compose TV focus, Media3, secure storage and lifecycle behavior in platform code. Reuse a long-lived HTTP client and structured coroutine scopes; do not create clients per card or request. Prefer explicit constructor dependencies over a dependency injection framework until complexity justifies one.
 
@@ -48,7 +48,7 @@ A fast emulator on a powerful PC does not establish TV performance. Label local 
 
 ## Series playback implementation
 
-`SeriesScreen.kt` renders a compact artwork/title header, season selector and lazy episode rows. `SeriesDetails` in `LibraryModel.kt` owns the selected season, accumulated episode summaries, server total, next offset and error/loading state. Changing focus does not fetch. Choosing a different season cancels its predecessor; replies are applied only to the matching series/season. Page failures keep loaded rows and offer Retry episodes. `FinesseContent` keeps detail saveable state while the player is shown, including the series list position and last focused episode.
+`SeriesScreen.kt` renders a compact artwork/title header, season selector and lazy episode rows. `SeriesDetails` in `LibraryModel.kt` owns the selected season, accumulated episode summaries, server total, next offset and error/loading state. Changing focus does not fetch. Choosing a different season cancels its predecessor; replies are applied only to the matching series/season. Page failures keep loaded rows and offer Retry episodes. `ElanorContent` keeps detail saveable state while the player is shown, including the series list position and last focused episode.
 
 | Fetch | Trigger | Bound / authority |
 |---|---|---|

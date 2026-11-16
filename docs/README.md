@@ -1,4 +1,4 @@
-# Finesse specification index
+# Elanor specification index
 
 Start at [AGENTS.md](../AGENTS.md). These instructions are shared across every agent/model and every client platform. This is the canonical documentation set for the product.
 
@@ -15,7 +15,7 @@ These four documents specify what to build. Current screenshots demonstrate an i
 
 | Question | Read |
 |---|---|
-| What is Finesse and what does the user expect? | Product principles, sections 1–2 |
+| What is Elanor and what does the user expect? | Product principles, sections 1–2 |
 | How should a button, card, row or request panel look and behave? | UI specification, sections 2–4; component IDs C01–C46 |
 | What belongs on a particular screen? | UI specification, section 5; screen IDs S01–S11 |
 | Where does an action go, and how does Back work? | Navigation/workflows, sections 1–2 |
@@ -29,7 +29,9 @@ These four documents specify what to build. Current screenshots demonstrate an i
 
 ## Delivery decisions
 
-- [Direct clients and phone-assisted setup](CLIENT_ARCHITECTURE.md): latest user decision; no Finesse backend proxy, per-device SQLite/secure storage, shared server authority and secure QR pairing design (not shipped).
+- [Elanor identity and installation boundaries](BRANDING.md): app IDs, source/module rename, separate-install behavior and preserved archival identifiers.
+
+- [Direct clients and phone-assisted setup](CLIENT_ARCHITECTURE.md): latest user decision; no Elanor backend proxy, per-device SQLite/secure storage, shared server authority and secure QR pairing design (not shipped).
 - [Android TV first and Kotlin Multiplatform](TV_FIRST.md)
 - [Performance policy](PERFORMANCE.md)
 - [Secret protection and Git setup](GIT_SECURITY.md)
@@ -48,6 +50,8 @@ These four documents specify what to build. Current screenshots demonstrate an i
 
 ## Supporting references
 
+- [Heavy 4K playback source review](TV_4K_REVIEW.md) — released Jellyfin decoder/buffering/capability/output handling versus Elanor; evidence limits and proposed measurement sequence.
+- [Jellyfin Android TV comparison](JELLYFIN_TV_COMPARISON.md) — released-source UI/UX/engineering gap audit, proposed priorities and explicit evidence limits; not a replacement product specification or shipped-feature claim.
 - [API inventory and gaps](API_AUDIT.md)
 - [Request tracking source evidence](REQUEST_TRACKING.md)
 - [Pinned upstream download results](upstream-lock.json)

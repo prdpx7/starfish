@@ -84,7 +84,7 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 stats['hlsSegments'] += 1
         if name == 'captions.srt':
-            body = b'1\n00:00:00,000 --> 00:00:39,000\nFinesse fixture caption\n'
+            body = b'1\n00:00:00,000 --> 00:00:39,000\nElanor fixture caption\n'
             content_type = 'application/x-subrip'
         else:
             path = folder / name

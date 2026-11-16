@@ -1,12 +1,12 @@
-# Finesse UI specification
+# Elanor UI specification
 
-Current setup direction (2026-11-10): direct existing-server connections, no Finesse backend proxy. A native mobile companion should enable secure QR TV setup; this pairing UI is still planned, not shipped. Current new sign-in is direct Jellyfin plus optional Seerr. See [connection architecture](CLIENT_ARCHITECTURE.md).
+Current setup direction (2026-11-10): direct existing-server connections, no Elanor backend proxy. A native mobile companion should enable secure QR TV setup; this pairing UI is still planned, not shipped. Current new sign-in is direct Jellyfin plus optional Seerr. See [connection architecture](CLIENT_ARCHITECTURE.md).
 
 Canonical visual and component requirements. Screen IDs are `Sxx`; component IDs are `Cxx`. Behavior references use `Fxx` in [flows and states](FLOWS_AND_STATES.md). These IDs let any agent describe precisely what it changes.
 
 ## 1. Overall composition
 
-Finesse should feel like a polished streaming app. Use a dark cinema canvas, immersive photographic artwork, clear title typography, quiet metadata and confident white primary actions. Red is the brand and progress accent. Green means confirmed readiness/success; amber means an issue or a wait requiring attention. A normal viewing screen should remain calm even when one request has failed.
+Elanor should feel like a polished streaming app. Use a dark cinema canvas, immersive photographic artwork, clear title typography, quiet metadata and confident white primary actions. Vivid cinema yellow is the brand and watch-progress accent, inspired by IMDb's confident use of yellow rather than its logo or layout. Transfer progress is neutral: a full meter is not playback readiness. Green means confirmed readiness/success; amber means an issue or a wait requiring attention, always paired with explicit status text. A normal viewing screen should remain calm even when one request has failed.
 
 The hierarchy on Home is: navigation → featured title and viewing action → Continue watching → compact request update when relevant → discovery rows → saved/ready content. On Requests it is: page purpose → status summary/filter → title card → current status → next action. In a request journey it is: title → plain-language status and recovery → service checkpoints → evidence/history → secondary controls.
 
@@ -18,14 +18,15 @@ These are target values, not a claim that the current CSS is fully tokenized. Ne
 
 | Token | Target | Use |
 |---|---|---|
-| `color.canvas` | `#141414` | Page background |
+| `color.canvas` | `#161616` | Neutral charcoal page background and artwork fade |
 | `color.surface` | `#1D1D1D` | Request cards and secondary containers |
 | `color.surfaceRaised` | `#242424` | Menus, selected surfaces |
 | `color.text` | `#F5F5F1` | Titles and primary text |
 | `color.textSecondary` | `#B8B8B8` | Supporting prose and metadata |
 | `color.textMuted` | `#999999` | Nonessential secondary metadata on opaque dark surfaces |
-| `color.brand` | `#F13643` | Finesse wordmark, restrained accent |
-| `color.progress` | `#E33342` | Watch/download progress, with readable labels |
+| `color.brand` | `#F5C518` | Elanor wordmark and restrained accents; no boxed IMDb logo |
+| `color.progress` | `#F5C518` | Watch progress and custom seek bars, with readable labels |
+| `color.transferProgress` | `#DDDDDD` | Neutral transfer meter; status text determines readiness |
 | `color.primaryFill` | `#F1F1EF` | Primary buttons |
 | `color.primaryText` | `#151515` | Primary button text |
 | `color.success` | `#91C7AA` | Confirmed checkpoints/ready state |
@@ -34,7 +35,7 @@ These are target values, not a claim that the current CSS is fully tokenized. Ne
 | `color.border` | white at 10–15% | Quiet dividers; stronger for controls |
 | `color.focus` | `#F5F5F1` | Keyboard/remote focus outline |
 | `space` | 4, 8, 12, 16, 20, 24, 32, 40, 48, 64 | Spacing scale |
-| `radius.control` | 4–6px | Buttons/chips |
+| `radius.control` | 4–6px on browser/phone; pill shape for TV browsing actions | TV secondary actions remain unboxed until focused; player icon controls use circles, not rectangular tiles |
 | `radius.card` | 6–8px | Posters and request cards |
 | `radius.dialog` | 10–12px | Dialog corners |
 | `motion.feedback` | 120–180ms | Hover/pressed/focus feedback |
@@ -97,7 +98,7 @@ No autoplaying trailers by default. Poster emphasis may scale artwork approximat
 | ID / component | Appearance and information | Interaction and states |
 |---|---|---|
 | C01 App shell | Cinema canvas; shared navigation; content safe areas | Holds current profile, screen context and Back stack; never resets unrelated state on an update |
-| C02 Wordmark | Red Finesse wordmark; no Netflix logo | Returns to Home; accessible name “Finesse home” |
+| C02 Wordmark | Red Elanor wordmark; no Netflix logo | Returns to Home; accessible name “Elanor home” |
 | C03 Primary navigation | Home, Discover, My List, Requests; active item visually distinct | Touch/keyboard/remote operable; active state exposed semantically; no unread badge without evidence |
 | C04 Profile/settings action | Small avatar with clear focus/hit area | Opens S08; production identifies current authorized profile |
 | C05 Search action | Standard magnifying-glass icon | Opens/focuses S02 search; does not discard a previous query unnecessarily |
@@ -105,7 +106,7 @@ No autoplaying trailers by default. Poster emphasis may scale artwork approximat
 | C07 Featured hero | Full-bleed crop, dark scrim, title, concise synopsis, truthful metadata | Primary Play/Resume if ready, Request if missing, View journey if requested; secondary More info; no fabricated ranking |
 | C08 Primary button | White fill/dark label; one dominant action in a local decision area | Default, hover, focus, pressed, busy, disabled; prevent duplicate submission; busy label describes action |
 | C09 Secondary/text/icon button | Quiet gray fill or text; icon has accessible name | Same input support as primary; preserve hit area; show reason if disabled matters |
-| C10 Artwork card | Fixed aspect ratio, clear title, optional availability chip | Opens S04; image load/failure fallback; focus not hover-dependent; badges do not cover title |
+| C10 Artwork card | Role-specific aspect ratio: portrait library posters, landscape episode/continue thumbnails; clear title, optional availability chip | Opens S04; image load/failure fallback; focus not hover-dependent; badges do not cover title |
 | C11 Continue card | Landscape artwork, episode identity, actual watch progress, remaining duration | Resume specific item; no fake progress; completed items leave this row according to documented completion policy |
 | C12 Content row | Section heading, consistent card sizing, optional previous/next controls | Swipe/wheel/buttons/remote; preserve offset and focus; no empty unlabeled row |
 | C13 Metadata strip | Year, runtime, content rating, real quality/track indicators | Omit unknown facts; never infer 4K/HDR/CC from request quality alone |
@@ -132,7 +133,7 @@ No autoplaying trailers by default. Poster emphasis may scale artwork approximat
 | C34 Recovery action | Cause-specific label: Search again, Resume, Retry import, Check again | Authorization, busy/acknowledged/error states; submit command then wait for observation; never auto-declare recovery |
 | C35 Preview scenario controls | Disclosed “Try a different outcome”, visibly sample-only | Deterministic fixture transitions; never call real services; absent/disabled in production mode |
 | C36 Player surface | Media fills viewport with restrained overlay controls | Loading, playing, paused, seeking, buffering, track change, ended, error; simulation clearly labeled until real playback exists |
-| C37 Transport/seek controls | Pause/Resume, −10 sec, +10 sec, focused seek bar with elapsed/total time, Audio, Subtitles and Exit | OK/direction reveals hidden controls without also activating; initial focus on Pause/Resume. Left/Right on the seek bar seeks 10 seconds, clamped to known duration, without changing paused intent. Dedicated media keys also work. Disabled seeking explains why. Reports use actual player time. |
+| C37 Transport/seek controls | Circular icon controls with aligned labels: Rewind, Pause/Resume, Forward; elapsed/total seek rail, Audio, Subtitles, on-demand Details/More and Back to title | OK/direction reveals hidden controls without also activating; initial focus on Pause/Resume. Left/Right on the seek bar seeks 10 seconds, clamped to known duration, without changing paused intent. Dedicated media keys also work. Disabled seeking explains why. Reports use actual player time. |
 | C38 Track picker | Available audio/subtitle tracks, language, forced/SDH labels where known | Distinguish preference from actual track; include subtitle Off; unavailable language explains fallback. Native external text comes from Jellyfin's selected source and delivery URL, not a separate subtitle service; advanced forced-track presentation/global preference editing remain outstanding. |
 | C39 Next-episode prompt | Next episode title/countdown with Play/Cancel | Only for authorized available next episode; honor autoplay; missing next episode opens request path |
 | C40 Settings row | Label, brief consequence, current value/control | Persist per user; accessible switch/select; report save failure without losing the previous value |
@@ -151,6 +152,8 @@ Native implementations may split these into smaller code units, but must preserv
 
 Use C01–C14, C26 and C41. Header overlays hero artwork on large screens; mobile has bottom navigation. Default order: featured title; Continue watching if nonempty; request strip if relevant; curated/discovery rows; My List if nonempty; Ready to play. Rows can vary with real library data but user continuity must remain easy to find.
 
+Artwork selection is role-specific: backdrops prefer genuine own/inherited landscape assets; episode thumbnails prefer the episode scene before parent/series thumbs; posters preserve portrait composition; title logos are optional and fall back to readable typography. Fit a mismatched portrait fallback instead of enlarging it into a panorama. Keep failed artwork calm and never invent a remote image URL without metadata.
+
 Hero has one short description, enough metadata to make a choice and at most two prominent actions. Do not place setup cards or technical service status in the hero. If recommendations fail, show available library rows rather than an entirely broken home. If the library is confirmed empty, show discovery and a clear explanation, not fake playable media. An empty failed fetch is **unavailable**, not proof of an empty library. Preserve saved rows with their original checked time and a contextual Retry when refresh fails.
 
 ### S02 Discover/search
@@ -163,7 +166,7 @@ Use the same card language as Discover. Show available and missing saved titles 
 
 ### S04 Title detail
 
-Use C21–C25. Top area: artwork, title and true metadata; then synopsis, primary action and My List. For a series, season selector and episode list follow. For a requested title, embed a short current request status and View journey. For a partially available series, ready episodes remain playable while missing episodes have their own state.
+Use C21–C25. Top area: artwork, title and true metadata, with primary Play/Resume and My List visible before a long synopsis. On TV, compose actions with the title rather than below a fixed-height standalone image; episode identity is a separate readable line. Wrap secondary actions at large text sizes instead of clipping. For a series, season selector and episode list follow. For a requested title, embed a short current request status and View journey. For a partially available series, ready episodes remain playable while missing episodes have their own state.
 
 Action priority: authorized playable/resumable item → Play/Resume; otherwise existing request → View journey; otherwise request allowed → Request movie/Select seasons; otherwise clear policy/availability explanation. A missing preferred subtitle does not automatically make video unplayable; explain the preference and offer allowed alternatives.
 
@@ -183,7 +186,7 @@ Never mark a step complete without evidence. When evidence is stale, preserve la
 
 Use C36–C39. Content dominates; controls are readable and disappear only during active playback when appropriate. Pause/buffering/error keeps relevant controls visible. Back first dismisses a track/settings overlay, then exits playback and saves final position. Respect OS interruptions, orientation, screen lock, audio focus and TV media buttons. Show a recoverable playback error with Retry/Back when negotiation or decoding fails; do not loop restarts indefinitely.
 
-Player and completion headings identify the actual episode, not only its series: include known series name, season/episode (including combined episode range) and episode name without inventing missing metadata or repeating names. Native clients consume common `MediaItem.playbackTitle`; ordinary browse `title` stays series-level. TV player/Finished headings allow two lines rather than hiding the episode name behind a forced single-line ellipsis. Compact-height TV layouts reduce vertical padding/row gaps, not type size, so identity and next-episode controls remain inside the safe area. TV controls also show the real playback method/state and track notices. Active playback may hide controls after five seconds without input; paused, buffering, focused seeking and open track dialogs keep them available. Up reaches the seek bar; Down returns to transport. Track-dialog Back restores its opener, then Back hides transport, then exits playback. Native Media3 owns local seeking/play/pause; Jellyfin negotiation and Start/Progress/Stop APIs carry the resulting actual state. Do not confuse remote-control APIs for other Jellyfin sessions with seeking this local player.
+Player and completion headings identify the actual episode, not only its series: include known series name, season/episode (including combined episode range) and episode name without inventing missing metadata or repeating names. Native clients consume common `MediaItem.playbackTitle`; ordinary browse `title` stays series-level. TV player/Finished headings allow two lines rather than hiding the episode name behind a forced single-line ellipsis. Compact-height TV layouts reduce vertical padding/row gaps, not type size, so identity and next-episode controls remain inside the safe area. TV controls show playback state and current audio/subtitle summaries; real playback method and full notices are available in Playback details. Android TV Details offers a separate Measurements action, never a persistent dashboard: a bounded current-session snapshot with explicit unknowns and metric limitations, scrollable using D-pad with a fixed heading and fully visible pill close action. Opening/closing measurements preserves paused intent and position; dismissal restores the transport opener only after native window focus returns. No performance or hardware/HDR certification may be inferred from a decoder name. Keep the decoded paused frame visible behind restrained edge scrims; do not substitute title artwork. TV transport uses equal-width hit targets, identical circular icon wells and a shared label baseline. Only Play/Pause is persistently filled; focus fills/rings the selected icon, not its whole label tile. Time readouts occupy opposite ends of the timeline, while track summaries stay with the heading. Focused seeking thickens the rail and enlarges/highlights its thumb rather than drawing a rectangular box around it. TV primary browse/detail actions are pills; secondary actions are unboxed until focused, with matching label metrics. Menu row text aligns with its dialog heading. Unpositioned captions move above visible controls and return to the video edge when controls hide, preserving OS caption styling where enabled. Chapters appear under More only when valid server metadata and a seekable known duration exist; chapter seeks preserve paused intent and dismiss back to the opener. Missing chapters leave Details directly available, not an empty menu. Active playback may hide controls after five seconds without input; paused, buffering, focused seeking and open track dialogs keep them available. Up reaches the seek bar; Down returns to transport. Track-dialog Back restores its opener, then Back hides transport, then exits playback. Native Media3 owns local seeking/play/pause; Jellyfin negotiation and Start/Progress/Stop APIs carry the resulting actual state. Do not confuse remote-control APIs for other Jellyfin sessions with seeking this local player.
 
 Mock player must say “Playback preview · no video connected.” Real player must not show fake animation as actual video or report progress while paused/buffering. Plan native controls and codec support before implementing styling around a real player.
 
@@ -193,7 +196,7 @@ Use C40/C04. Personal options: subtitle preference, audio preference, autoplay, 
 
 ### S09 Owner setup and diagnostics — planned
 
-Use C43. One guided connection sequence, then health checks inside Finesse. Validate server reachability, authentication, version support, user mapping, request permissions and storage/path compatibility. Show which service failed and its consequence. No blanket “connected” label when only one endpoint responded. User-supplied service credentials stay encrypted and profile-scoped in platform secure storage, never plaintext SQLite or diagnostics; no credentials are embedded in the APK. Read-only diagnostics precede service mutations. Current alpha connection forms do not satisfy the planned phone-assisted pairing requirement.
+Use C43. One guided connection sequence, then health checks inside Elanor. Validate server reachability, authentication, version support, user mapping, request permissions and storage/path compatibility. Show which service failed and its consequence. No blanket “connected” label when only one endpoint responded. User-supplied service credentials stay encrypted and profile-scoped in platform secure storage, never plaintext SQLite or diagnostics; no credentials are embedded in the APK. Read-only diagnostics precede service mutations. Current alpha connection forms do not satisfy the planned phone-assisted pairing requirement.
 
 #### Protected-connection recovery — F01 / C08, C20, C42
 
@@ -201,7 +204,7 @@ A protected-storage failure replaces the credential form with a bounded explanat
 
 ### S10 TV pairing — planned
 
-Use C44. Large code/QR with expiration, clear phone instructions and Cancel. Successful pairing enters the correct authorized profile and returns to the original viewing intent. Expiration offers a new code. Use the authenticated local device-to-device design in [connection architecture](CLIENT_ARCHITECTURE.md); do not require a hosted Finesse pairing URL or put service secrets in a QR. Never bake in the current Pi LAN address as a universal pairing address.
+Use C44. Large code/QR with expiration, clear phone instructions and Cancel. Successful pairing enters the correct authorized profile and returns to the original viewing intent. Expiration offers a new code. Use the authenticated local device-to-device design in [connection architecture](CLIENT_ARCHITECTURE.md); do not require a hosted Elanor pairing URL or put service secrets in a QR. Never bake in the current Pi LAN address as a universal pairing address.
 
 ### S11 Notifications/inbox — planned
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile the real SwiftUI app against a local Apple SDK and FinesseCore.
+"""Compile the real SwiftUI app against a local Apple SDK and ElanorCore.
 
 Linux device build only, unsigned. No SDK acquisition, fake modules, signing or
 installation. --typecheck-only does not link an app and may use a header-only
@@ -18,7 +18,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-CORE = "FinesseCore"
+CORE = "ElanorCore"
 
 
 def settings(root=ROOT):
@@ -43,7 +43,7 @@ def settings(root=ROOT):
 
 
 def sources(root=ROOT):
-    result = sorted((root / "Finesse").rglob("*.swift"))
+    result = sorted((root / "Elanor").rglob("*.swift"))
     if not result or not any("@main" in path.read_text() for path in result):
         raise ValueError("No real SwiftUI application entry point found")
     return result
@@ -58,10 +58,10 @@ def validate_framework(framework, *, typecheck_only):
     if not typecheck_only:
         binary = framework / CORE
         if not binary.is_file():
-            raise ValueError("Header-only FinesseCore is not a linked framework; no app can be built")
+            raise ValueError("Header-only ElanorCore is not a linked framework; no app can be built")
         with binary.open("rb") as stream:
             if stream.read(8) != b"!<arch>\n":
-                raise ValueError("Expected the declared static FinesseCore archive, not a dynamic/host binary")
+                raise ValueError("Expected the declared static ElanorCore archive, not a dynamic/host binary")
 
 
 def sdk_inputs(sdk, toolchain, *, linking=True):
@@ -198,7 +198,7 @@ def main():
         if final.exists() and not args.typecheck_only:
             raise ValueError(f"Preserving existing app: {final}; choose a fresh --output directory")
         output.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix=".finesse-staging-", dir=output) as staging:
+        with tempfile.TemporaryDirectory(prefix=".elanor-staging-", dir=output) as staging:
             bundle = Path(staging) / final.name
             bundle.mkdir()
             executable = bundle / config["PRODUCT_NAME"]
@@ -223,7 +223,7 @@ def main():
                     raise ValueError("Excessive executable load-command size")
                 validate_executable(header + stream.read(command_size), config["IPHONEOS_DEPLOYMENT_TARGET"])
             (bundle / "Info.plist").write_bytes(plistlib.dumps(app_plist(config)))
-            shutil.copyfile(ROOT / "Finesse/PrivacyInfo.xcprivacy", bundle / "PrivacyInfo.xcprivacy")
+            shutil.copyfile(ROOT / "Elanor/PrivacyInfo.xcprivacy", bundle / "PrivacyInfo.xcprivacy")
             (bundle / "PkgInfo").write_bytes(b"APPL????")
             receipt = dict(status="linked-unsigned-device-app", runtimeAcceptance=False,
                 command=command, sources={str(path.relative_to(ROOT)): digest(path) for path in app_sources},

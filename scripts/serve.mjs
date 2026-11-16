@@ -37,8 +37,8 @@ http
           path,
         );
       const live = /^\/artifacts\/emulator\/(subtitles-final-clean|subtitles-final-picker|subtitles-final-off-checked|subtitles-missing-documentary)\.png$/.test(path);
-      const apk = path === "/downloads/finesse-tv-debug.apk";
-      if (apk) path = "/artifacts/downloads/finesse-tv-debug.apk";
+      const apk = path === "/downloads/elanor-tv-debug.apk";
+      if (apk) path = "/artifacts/downloads/elanor-tv-debug.apk";
       if (
         !review &&
         !native &&
@@ -66,6 +66,6 @@ http
     process.env.HOST || "127.0.0.1",
     () =>
       console.log(
-        "Finesse mock: http://localhost:" + (process.env.PORT || 4173),
+        "Elanor mock: http://localhost:" + (process.env.PORT || 4173),
       ),
   );

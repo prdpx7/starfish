@@ -1,6 +1,6 @@
 // Shared app identity and compiler settings for Xcode and the Linux driver.
-PRODUCT_NAME = Finesse
-PRODUCT_BUNDLE_IDENTIFIER = dev.finesse.ios
+PRODUCT_NAME = Elanor
+PRODUCT_BUNDLE_IDENTIFIER = dev.elanor.ios
 MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1
 IPHONEOS_DEPLOYMENT_TARGET = 16.0

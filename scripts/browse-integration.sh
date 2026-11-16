@@ -38,9 +38,9 @@ run() {
     echo "$label: $expected native cases passed ($out/$label)"
 }
 "$adb" -s emulator-5554 shell wm size 1920x1080
-run emulator-5554 dev.finesse.tv 2 tv-1080p
+run emulator-5554 dev.elanor.tv 2 tv-1080p
 "$adb" -s emulator-5554 shell wm size 1280x720
-run emulator-5554 dev.finesse.tv 2 tv-720p
-run emulator-5556 dev.finesse.mobile 1 phone
+run emulator-5554 dev.elanor.tv 2 tv-720p
+run emulator-5556 dev.elanor.mobile 1 phone
 sha256sum apps/{tv,android}/build/outputs/apk/{debug/*-debug.apk,androidTest/debug/*-debug-androidTest.apk} > "$out/apks.sha256"
 echo "Native browse fixtures complete: $out"

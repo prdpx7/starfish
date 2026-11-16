@@ -1,4 +1,4 @@
-name: Finesse checks
+name: Elanor checks
 on: [push, pull_request]
 permissions:
   contents: read
@@ -23,11 +23,11 @@ jobs:
       - name: Service and prototype tests
         run: |
           npm test
-          node --test services/finesse/tests/*.test.mjs
+          node --test services/elanor/tests/*.test.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: finesse-tv-checks
+          name: elanor-tv-checks
           path: |
             apps/tv/build/outputs/apk/debug/*.apk
             apps/tv/build/reports/

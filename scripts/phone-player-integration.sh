@@ -34,11 +34,11 @@ port="$(python3 -c "from pathlib import Path; print(int(Path('$folder/port').rea
 ./gradlew :apps:android:assembleDebug :apps:android:assembleDebugAndroidTest --no-daemon > "$folder/build.log" 2>&1
 "$adb" -s "$serial" install -r apps/android/build/outputs/apk/debug/android-debug.apk
 "$adb" -s "$serial" install -r apps/android/build/outputs/apk/androidTest/debug/android-debug-androidTest.apk
-"$adb" -s "$serial" shell rm -rf /sdcard/Android/data/dev.finesse.mobile/files/mobile-player
+"$adb" -s "$serial" shell rm -rf /sdcard/Android/data/dev.elanor.mobile/files/mobile-player
 rm -rf "$folder/mobile-player"
 "$adb" -s "$serial" shell am instrument -w -r -e fixtureOrigin "http://127.0.0.1:$port" \
-    -e class dev.finesse.mobile.MobilePlaybackIntegrationTest \
-    dev.finesse.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee "$folder/instrumentation.log"
+    -e class dev.elanor.mobile.MobilePlaybackIntegrationTest \
+    dev.elanor.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee "$folder/instrumentation.log"
 python3 - "$folder/instrumentation.log" <<'PY'
 import re, sys
 from pathlib import Path
@@ -46,7 +46,7 @@ log = Path(sys.argv[1]).read_text()
 codes = [int(code) for code in re.findall(r'^INSTRUMENTATION_STATUS_CODE: (-?\d+)\s*$', log, re.M)]
 assert 'OK (7 tests)' in log and codes.count(0) == 7 and not any(code < 0 for code in codes), log
 PY
-"$adb" -s "$serial" pull /sdcard/Android/data/dev.finesse.mobile/files/mobile-player "$folder/"
+"$adb" -s "$serial" pull /sdcard/Android/data/dev.elanor.mobile/files/mobile-player "$folder/"
 python3 - "$port" <<'PY'
 import json, sys, urllib.request
 from pathlib import Path

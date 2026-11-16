@@ -105,7 +105,7 @@ func link(ctx context.Context, jellyfin, seerr, username, password string) (stat
 			Name string
 		}
 	}
-	headers := http.Header{"Authorization": {`MediaBrowser Client="Finesse", Device="Finesse proxy", DeviceId="finesse-proxy", Version="0.1.0"`}}
+	headers := http.Header{"Authorization": {`MediaBrowser Client="Elanor", Device="Elanor proxy", DeviceId="elanor-proxy", Version="0.1.0"`}}
 	_, err := requestJSON(ctx, c, "POST", s.Jellyfin+"/Users/AuthenticateByName", map[string]string{"Username": username, "Pw": password}, headers, &jf)
 	if err != nil {
 		return s, fmt.Errorf("Jellyfin sign-in: %w", err)
@@ -206,6 +206,7 @@ func save(directory string, s state) error {
 	if err != nil {
 		return err
 	}
+	// Keep the legacy envelope AAD so a source rename cannot invalidate saved proxy state.
 	sealed := gcm.Seal(nonce, nonce, raw, []byte("finesse-proxy-v1"))
 	encrypted, err := os.OpenFile(filepath.Join(directory, "state.enc"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
@@ -336,7 +337,7 @@ func gateway(s state) (http.Handler, error) {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if r.URL.Path == "/health" && r.Method == "GET" {
-			jsonResponse(w, map[string]any{"service": "finesse-proxy", "version": 1})
+			jsonResponse(w, map[string]any{"service": "elanor-proxy", "version": 1})
 			return
 		}
 		if unsafePath(r.URL.EscapedPath()) {
@@ -359,7 +360,7 @@ func gateway(s state) (http.Handler, error) {
 			token = c.Value
 		}
 		if !equal(token, s.APIToken) {
-			http.Error(w, "A Finesse connection is required.", 401)
+			http.Error(w, "A Elanor connection is required.", 401)
 			return
 		}
 		// Limit uploads/API bodies; streamed responses (including video) are never buffered here.
@@ -391,7 +392,7 @@ func main() {
 }
 func execute(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: finesse-proxy setup|serve [flags]")
+		return errors.New("usage: elanor-proxy setup|serve [flags]")
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	directory := flags.String("data", "", "private state directory (required)")
@@ -462,7 +463,7 @@ func execute(args []string) error {
 			defer cancel()
 			_ = server.Shutdown(deadline)
 		}()
-		log.Printf("Finesse proxy listening on %s (Jellyfin and Seerr)", listener.Addr())
+		log.Printf("Elanor proxy listening on %s (Jellyfin and Seerr)", listener.Addr())
 		err = server.Serve(listener)
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil

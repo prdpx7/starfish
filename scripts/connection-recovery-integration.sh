@@ -43,7 +43,7 @@ run_fixture() {
     grep -q 'OK (1 test)' "$folder/$label/instrumentation.log"
 }
 "$adb" -s "$tv" shell wm size 1920x1080 >/dev/null
-run_fixture "$tv" dev.finesse.tv tv-1080p
+run_fixture "$tv" dev.elanor.tv tv-1080p
 "$adb" -s "$tv" shell wm size 1280x720 >/dev/null
-run_fixture "$tv" dev.finesse.tv tv-720p
-run_fixture "$phone" dev.finesse.mobile phone
+run_fixture "$tv" dev.elanor.tv tv-720p
+run_fixture "$phone" dev.elanor.mobile phone

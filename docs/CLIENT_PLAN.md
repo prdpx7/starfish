@@ -1,4 +1,4 @@
-# Finesse client plan
+# Elanor client plan
 
 This entry point is retained for existing links. The detailed plan is now organized into a canonical specification shared by all agents:
 

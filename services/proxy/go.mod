@@ -1,3 +1,3 @@
-module finesse/proxy
+module elanor/proxy
 
 go 1.24

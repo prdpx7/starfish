@@ -1,8 +1,42 @@
 # Implementation status: native clients
 
-Updated 2026-11-13. This records implemented boundaries, not completion of the canonical product specification.
+Updated 2026-11-16. This records implemented boundaries, not completion of the canonical product specification.
 
-## Current Apple build checkpoint — 2026-11-13
+## Local playback-measurement candidate — 2026-11-16
+
+Implemented bounded per-playback diagnostics and TV **Details → Measurements**, plus conservative single-decoder size/profile/level/bit-depth/HDR and conditional UHD frame-rate restrictions. Queries are deferred until negotiation; no decoder, buffer, bitrate or engine-version tuning. Close/listener cleanup, paused seek, scrolling/close visibility and restored native-dialog focus are tested. Evidence: `artifacts/tv-playback-performance/`; **218 matching unit results and 43 native AVD executions**, Android build/lint and Apple main/test KLIB compilation pass. Actual measurements are brief 720p/15fps software-decoder fixture observations, not heavy-4K performance. [Handoff](HANDOFF.md) records final source/APK boundaries.
+
+Candidate APK `41970f4dcd53a068d08a2bdec11afabe41f107228ad14c01f149e9f43aaaf477` is **not installed on Sony**. User's current app/download remains `65d7199f…`. Audio-route/output, complete codec tier/profile policy, installed-server negotiation acceptance and sustained physical 4K/HDR/A-V-sync remain unverified. No physical TV/service/credential changes.
+
+## Sony installation / 4K evidence boundary — 2026-11-16
+
+At the user's explicit request, installed the updated TV build in place (SHA-256 `65d7199f1abcdc07b0d190d2273cc72179add62dabd763d0945ce768353fca31`), removed legacy Finesse and the Elanor test package, and opened real signed-in Home. Earlier “not installed” notes below are historical. No new player/performance benchmark was run. [The heavy-4K source comparison](TV_4K_REVIEW.md) finds a valid Media3/native-surface foundation but incomplete negotiation/observability; sustained heavy-4K, HDR/audio/cadence and server-conversion performance remain **unverified**. User retains remote control. See [handoff](HANDOFF.md) for evidence.
+
+## TV control correction — 2026-11-16
+
+The user rejected the rectangular viewing controls. TV transport now uses compact circular icon/focus wells, unboxed labels with verified shared baselines, separated heading/track/time hierarchy and rail/thumb focus instead of a timeline rectangle. Browse/detail actions use a pill primary and unboxed secondary treatment. Chapter/options rows align to their heading. Elanor identity and acquisition policy are unchanged. Current evidence is `artifacts/tv-quality/`; the rejected version is archived in `artifacts/tv-quality-rectangular/`. Native remote/media, detail return, large-text and baseline checks are rerun; physical Sony deployment remains unperformed. See [handoff](HANDOFF.md).
+
+## TV viewing-quality slice — 2026-11-16
+
+Implemented role-specific artwork selection, portrait library cards/episode thumbnails, cinematic library detail with visible/wrapping actions, independent detail refresh/retry and stale-response guards, retained paused picture with readable controls/current-track summaries, optional bounded chapters and opener-focus restoration. Typed playback-method evidence replaces string-based reporting; ambiguous compatible streams remain unknown, not guessed as Transcode. Shared credential/permission/acquisition contracts and Elanor identity remain intact.
+
+**Acceptance:** 105 shared + 81 TV + 18 phone JVM/Robolectric results, both Android builds/lint, TV instrumentation build; 38 actual final-APK AVD executions (19 at each TV size), with native screenshots opened. Three Apple main/test KLIB targets compile, but no new Apple app/runtime evidence. Browser feedback/preview passes separately. Final TV APK is signature-verified, copied to the download, and **not installed on Sony**. See [handoff](HANDOFF.md) and `artifacts/tv-quality/` for source/APK hashes, exact limits and evidence. Trickplay, full capability negotiation, persistent track preferences, Home Next Up, setup and physical/live acceptance remain open.
+
+## TV reference audit and pending redesign — 2026-11-16 (historical)
+
+The user's [Jellyfin Android TV comparison](JELLYFIN_TV_COMPARISON.md) is source-backed against released v0.20.0, with its default player kept distinct from the disabled-by-default rewrite. Elanor is still an alpha: richer artwork roles/details, library/Next Up navigation, trickplay/chapters, viewer track preferences, complete focus contracts, assisted setup and deeper playback capabilities remain gaps. Direct Stream support currently is not reflected as a distinct negotiated/reporting method; this needs a proper contract rather than another UI label.
+
+TV pause/header/control redesign is source plus partial emulator acceptance, **not installed/accepted on the Sony**. Last unit/lint/build run passes 77 TV cases; actual photo-video player passes 13/13 at 1080p and browse passes two cases at each size. The 720p player run caught a clipped Forward label (12/13); a source fix is awaiting rebuild/retest. See [handoff](HANDOFF.md) for artifacts and unverified boundaries. Earlier live Sony authentication/playback/owner connections no longer have an authentication blocker, but complete current request/import acceptance and Stop acknowledgement/cleanup remain incomplete. No broader Apple/device/release acceptance follows.
+
+## Approved yellow/charcoal palette — 2026-11-14
+
+The user-approved IMDb-inspired yellow (`#F5C518`) and neutral charcoal (`#161616`) are applied in the browser, TV, phone and iOS source. Play/focus remain light, transfer bars neutral and status roles distinct. Android debug/instrumentation builds, lint and 91 TV/phone JVM/Robolectric cases pass; 23 actual AVD browse/player fixture cases pass, with current screenshots inspected. Browser/role/contrast checks and HTTP source/artwork/download parity pass. Apple source syntax/project/host checks pass, but this renamed UI has not had a new Xcode build or Apple runtime/visual acceptance. No live-service, saved-viewer, physical-device, Mac or signing work occurred. See [palette contract](BRANDING.md#approved-cinema-yellow-palette) and [handoff](HANDOFF.md).
+
+## Elanor full identity rename — 2026-11-14
+
+Elanor now names the product, Kotlin packages, Swift sources/project/scheme, static framework and native application IDs. Android builds/lint/instrumentation assembly and **183 JVM/Robolectric tests** pass; all three Apple main/test KLIB targets compile on Linux. Browser feedback, 25 Swift Foundation-only tests, project membership and host-driver tests pass. The renamed Swift/KMP app has not been rebuilt or run on the Mac; the native Apple checkpoint below applies to its pre-rename source. Elanor installs as a separate app and needs sign-in; previous installations/state remain untouched. [Identity boundaries](BRANDING.md) record the full scope and deliberately preserved archival/machine identifiers.
+
+## Prior Apple build checkpoint — 2026-11-13
 
 The real static Kotlin framework and all Swift app sources now compile/link with Xcode 16.4 on macOS 15.7.2 ARM64, for simulator and unsigned iPhoneOS. Validation passes **92 common JVM tests, 94 native iOS Kotlin tests, six actual Swift SQLite/Keychain tests and 11 Python driver tests**. The simulator app was launched; local ad-hoc signing is required for Keychain execution, but no Apple account or device signing was used. Apple-only storage bridges preserve failure versus empty/off semantics; explicit HTTP(S) address validation now prevents misleading bare-hostname requests. Evidence and final logs: `artifacts/apple-native/20261113-210037/`, [handoff](HANDOFF.md), [Apple README](../apps/ios/README.md).
 
@@ -10,11 +44,11 @@ This supersedes older Linux-only claims below that Apple imports/linking/storage
 
 ## Architecture
 
-User update, 2026-11-10: use the existing servers directly; do not build or require a Finesse backend proxy. New TV sign-in now uses direct Jellyfin plus optional Seerr. Earlier proxy code/deployment is legacy, not removed or silently migrated in this slice; saved sessions remain usable and Settings identifies them. The Android phone app now builds and launches, but secure QR configuration transfer is designed and **not implemented**. The iOS shared source compiles to Apple KLIBs on Linux. A SwiftUI/Xcode app, Keychain/SQLite/settings and AVFoundation adapters now exist as source, but actual Swift/KMP type checking, framework/app linking and Apple execution are still unverified. Each device keeps its own SQLite state; Jellyfin supplies acknowledged watch progress and library favorites. See [connection architecture](CLIENT_ARCHITECTURE.md) and the [feature ledger](FEATURE_LEDGER.md).
+User update, 2026-11-10: use the existing servers directly; do not build or require a Elanor backend proxy. New TV sign-in now uses direct Jellyfin plus optional Seerr. Earlier proxy code/deployment is legacy, not removed or silently migrated in this slice; saved sessions remain usable and Settings identifies them. The Android phone app now builds and launches, but secure QR configuration transfer is designed and **not implemented**. The iOS shared source compiles to Apple KLIBs on Linux. A SwiftUI/Xcode app, Keychain/SQLite/settings and AVFoundation adapters now exist as source, but actual Swift/KMP type checking, framework/app linking and Apple execution are still unverified. Each device keeps its own SQLite state; Jellyfin supplies acknowledged watch progress and library favorites. See [connection architecture](CLIENT_ARCHITECTURE.md) and the [feature ledger](FEATURE_LEDGER.md).
 
-Finesse is the native Kotlin client. The existing Pi media services are the backend. There is no required Finesse server. All edits, tests, builds and artifacts are produced on the development machine, not the Pi. Read [client-only architecture](CLIENT_ARCHITECTURE.md).
+Elanor is the native Kotlin client. The existing Pi media services are the backend. There is no required Elanor server. All edits, tests, builds and artifacts are produced on the development machine, not the Pi. Read [client-only architecture](CLIENT_ARCHITECTURE.md).
 
-The older Node experiment remains under `services/finesse/` as historical code/evidence. Native dependencies on it have been removed. Do not expand or deploy it.
+The older Node experiment remains under `services/elanor/` as historical code/evidence. Native dependencies on it have been removed. Do not expand or deploy it.
 
 ## Built
 
@@ -54,7 +88,7 @@ JDK 21 and Android SDK Platform 35 / Build-Tools 35.0.0 are installed on the dev
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew :shared:jvmTest :apps:tv:testDebugUnitTest :apps:tv:assembleDebug :apps:tv:lintDebug
 ```
 
-The APK is `apps/tv/build/outputs/apk/debug/tv-debug.apk`; the feedback copy is `artifacts/downloads/finesse-tv-debug.apk`. `scripts/native-feedback.sh` builds/copies it; set `NATIVE_SCREENSHOTS=1` for native render tests and the generated report. The script no longer requires the superseded server's tests.
+The APK is `apps/tv/build/outputs/apk/debug/tv-debug.apk`; the feedback copy is `artifacts/downloads/elanor-tv-debug.apk`. `scripts/native-feedback.sh` builds/copies it; set `NATIVE_SCREENSHOTS=1` for native render tests and the generated report. The script no longer requires the superseded server's tests.
 
 Install with the development machine's `~/Android/Sdk/platform-tools/adb`, after verifying the TV identity and authorization. No TV installation or hardware decoding test is established by a successful build. Use HTTPS/VPN outside a trusted LAN; HTTP credentials/cookies are unencrypted.
 
@@ -68,7 +102,7 @@ Three additional actual AVD executions cover Back/Keep and explicit removal thro
 
 Current TV fixtures pass **11 engine/remote plus two actual PlayerScreen/common-model/D-pad AVD tests at each of 1080p/720p** (`tv-1080p.log`, `tv-720p.log`); accepted APK/gallery records are refreshed. Phone fixtures pass **six actual AVD tests** using real episode EOS/manual next/opt-in and foreground-cancel autoplay, controlled video failure/compatible retry plus touch/native Media3, lifecycle/report ordering, subtitle None/reselection, exact paused position, readable title and retained nonblack picture through an 11-second no-error hold (`phone-player.log`). Media is authenticated HTTP from the PC; metadata/report responses are Ktor MockEngine and stores are test-owned RAM. These player fixtures are not live-server login/report or valid encrypted-session persistence acceptance; the separate recovery fixtures cover malformed-envelope removal only. The HTTP/1.0 fixture explicitly advertises its closed connections; product POST replay remains disabled. Nine phone layout fixtures, actual connection/keyboard and four player captures were opened. Opaque rounded native track menus prevent underlying-control bleed-through, with a compositing regression test. Live-server/transcoded-offset and wider phone missing/cross-season episode/fault/rotation coverage, immediate seek before the first text cue, multi-language audio, pairing and physical media/performance remain gates. Hashes: `artifacts/multiplatform/apple/current-apks.sha256`.
 
-Fourteen additional AVD case executions use the self-targeted `dev.finesse.core.test` APK: seven per TV/phone, actual Keystore AES/GCM and the shared production store, with manifest/UID guards and synthetic credentials (`secure-session/accepted-storage/`). Together with player/recovery, **41 actual AVD case executions pass**. Two pre-fix regressions proved Android was bypassing the common codec. Native crypto/adapter recreation is not valid live sign-in or process-death persistence, hardware-key fault injection or Apple execution.
+Fourteen additional AVD case executions use the self-targeted `dev.elanor.core.test` APK: seven per TV/phone, actual Keystore AES/GCM and the shared production store, with manifest/UID guards and synthetic credentials (`secure-session/accepted-storage/`). Together with player/recovery, **41 actual AVD case executions pass**. Two pre-fix regressions proved Android was bypassing the common codec. Native crypto/adapter recreation is not valid live sign-in or process-death persistence, hardware-key fault injection or Apple execution.
 
 A later verification-only slice adds four accepted native readers across TV/phone following host-verified death of four live **test UID** checkpoints. Production `SessionStore`/Keystore and common `LibraryModel` restore the unchanged encrypted session, then verified common sign-out stays absent after a second forced stop. HTTP metadata/logout, settings and cache are fixtures. Four killed checkpoints, two cleanup tests and a real skipped negative control are **not** added to acceptance counts; five host parser tests are separate. All 14 crypto cases rerun; prior 159 JVM/27 player-recovery tests and unchanged app APK hashes remain preserved, not rerun. Combined matching scope is **45 accepted AVD cases**. See `artifacts/multiplatform/session-process/` and [fault evidence](FAILURE_VALIDATION.md). Completed removal is not crash-durable pending intent, live login/revocation, hardware-key or Apple acceptance.
 

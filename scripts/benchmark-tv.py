@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PC/AVD debug baseline. Uses only dev.finesse.tv.benchmark and a loopback fixture."""
+"""PC/AVD debug baseline. Uses only dev.elanor.tv.benchmark and a loopback fixture."""
 import argparse
 import collections
 import hashlib
@@ -18,8 +18,8 @@ from urllib.parse import urlparse, parse_qs
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = 'dev.finesse.tv.benchmark'
-COMPONENT = PACKAGE + '/dev.finesse.tv.MainActivity'
+PACKAGE = 'dev.elanor.tv.benchmark'
+COMPONENT = PACKAGE + '/dev.elanor.tv.MainActivity'
 
 
 def percentile(values, p):
@@ -115,12 +115,12 @@ def main():
     try:
         device('install', '-r', str(apk), timeout=90)
         device('install', '-r', str(test_apk), timeout=90)
-        # Only this disposable package is reset; normal Finesse data is untouched.
+        # Only this disposable package is reset; normal Elanor data is untouched.
         assert 'Success' in device('shell', 'pm', 'clear', PACKAGE)
         device('reverse', f'tcp:{port}', f'tcp:{port}')
         reverse = True
         setup = device('shell', 'am', 'instrument', '-w', '-r', '-e', 'fixtureOrigin', f'http://127.0.0.1:{port}',
-                       '-e', 'class', 'dev.finesse.tv.BenchmarkSetupTest',
+                       '-e', 'class', 'dev.elanor.tv.BenchmarkSetupTest',
                        PACKAGE + '.test/androidx.test.runner.AndroidJUnitRunner', timeout=90)
         (out / 'setup.txt').write_text(setup)
         assert 'OK (1 test)' in setup, setup
@@ -135,8 +135,8 @@ def main():
             device('shell', 'am', 'force-stop', PACKAGE)
             launch()
             time.sleep(2)
-        device('shell', 'uiautomator', 'dump', '/sdcard/finesse-benchmark.xml')
-        hierarchy = device('shell', 'cat', '/sdcard/finesse-benchmark.xml')
+        device('shell', 'uiautomator', 'dump', '/sdcard/elanor-benchmark.xml')
+        hierarchy = device('shell', 'cat', '/sdcard/elanor-benchmark.xml')
         (out / 'home.xml').write_text(hierarchy)
         assert 'Benchmark movie' in hierarchy, 'Fixture content did not render'
         assert 'could not be refreshed' not in hierarchy, 'Fixture refresh failed'
@@ -173,8 +173,8 @@ def main():
         (out / 'scrolled.png').write_bytes(device('exec-out', 'screencap', '-p', binary=True))
         (out / 'requests.json').write_text(json.dumps(request_log, indent=2))
         scroll_counts = {k: counts[k] - before.get(k, 0) for k in counts}
-        device('shell', 'uiautomator', 'dump', '/sdcard/finesse-benchmark.xml')
-        scrolled_xml = device('shell', 'cat', '/sdcard/finesse-benchmark.xml')
+        device('shell', 'uiautomator', 'dump', '/sdcard/elanor-benchmark.xml')
+        scrolled_xml = device('shell', 'cat', '/sdcard/elanor-benchmark.xml')
         (out / 'scrolled.xml').write_text(scrolled_xml)
         assert 'could not be refreshed' not in scrolled_xml, 'Fixture refresh failed during workload'
         # Trace a separate, shorter pass; tracing overhead is excluded from the measured pass.

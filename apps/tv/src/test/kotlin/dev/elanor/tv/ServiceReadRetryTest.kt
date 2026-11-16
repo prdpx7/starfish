@@ -1,0 +1,42 @@
+package dev.elanor.tv
+
+import androidx.test.core.app.ApplicationProvider
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.statement.bodyAsText
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ServiceReadRetryTest {
+    @Test fun closedReadConnectionRetriesButAnAmbiguousPostIsNeverRepeated() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val client = ApplicationProvider.getApplicationContext<ElanorApplication>().client
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+            server.enqueue(MockResponse().setBody("ready"))
+            assertEquals("ready", client.get(server.url("/read").toString()).bodyAsText())
+            assertEquals("GET", server.takeRequest().method)
+            assertEquals("GET", server.takeRequest().method)
+            assertEquals(2, server.requestCount)
+
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+            server.enqueue(MockResponse().setBody("must-not-be-used"))
+            runCatching { client.post(server.url("/request").toString()).bodyAsText() }
+                .onSuccess { error("An ambiguous POST was treated as acknowledged") }
+            assertEquals("POST", server.takeRequest().method)
+            assertEquals(3, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
+    }
+}

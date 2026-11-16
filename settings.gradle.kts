@@ -12,5 +12,5 @@ pluginManagement {
     }
 }
 dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
-rootProject.name = "Finesse"
+rootProject.name = "Elanor"
 include(":shared", ":apps:tv", ":apps:android")

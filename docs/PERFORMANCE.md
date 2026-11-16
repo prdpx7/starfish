@@ -34,6 +34,8 @@ The user approved better caching and purge behavior, not a larger frontend or a 
 
 ## Playback and rendering
 
+The [heavy-4K source comparison](TV_4K_REVIEW.md) inspects released Jellyfin Android TV's default player and Elanor's exact Media3 defaults. Current status: native hardware-capable foundation, **no sustained heavy-4K performance certification**. Bounded Android runtime analytics and conservative decoder-derived capability restrictions are now implemented in the local candidate (see handoff); output negotiation, installed-server acceptance and sustained target-device measurements remain open. Do not copy large-buffer constants as a presumed optimization. TV Details → Measurements shows an on-demand, per-playback snapshot; counters freeze at close and no production logs/frame history/URLs are retained. Completed-load bytes exclude in-flight data and cannot establish network throughput; decoder names cannot establish hardware/HDR output. Rebuffers exclude initial load, seeks, pauses and suppression; skipped buffers are distinct from dropped buffers.
+
 - Prefer hardware-accelerated UI and device-supported hardware decoding. Inspect codec support and actual decoder selection; a software fallback can consume more resources and is never assumed equivalent.
 - Negotiate direct play/remux/transcode from actual source/track/device facts. Do not move an avoidable subtitle burn-in cost onto the Pi. Unsupported formats get an explicit fallback/error.
 - No networking, disk reads, JSON parsing or bitmap work on the main thread. Lazy rows/grids retain stable focus and avoid expensive per-frame allocation.

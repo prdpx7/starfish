@@ -1,10 +1,10 @@
 <resources>
-    <style name="Theme.Finesse.Mobile" parent="android:style/Theme.Material.NoActionBar">
+    <style name="Theme.Elanor.Mobile" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowBackground">#141414</item>
+        <item name="android:windowBackground">#161616</item>
         <item name="android:colorAccent">#F1F1EF</item>
-        <item name="android:statusBarColor">#141414</item>
-        <item name="android:navigationBarColor">#141414</item>
+        <item name="android:statusBarColor">#161616</item>
+        <item name="android:navigationBarColor">#161616</item>
     </style>
 </resources>

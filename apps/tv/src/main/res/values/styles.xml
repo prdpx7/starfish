@@ -1,13 +1,13 @@
 <resources>
-    <style name="Theme.Finesse" parent="android:style/Theme.Material.NoActionBar">
+    <style name="Theme.Elanor" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#141414</item>
-        <item name="android:colorAccent">#F13643</item>
+        <item name="android:windowBackground">#161616</item>
+        <item name="android:colorAccent">#F5C518</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowFullscreen">true</item>
     </style>
-    <style name="Theme.Finesse.TrackDialog" parent="android:style/Theme.Material.Dialog.Alert">
+    <style name="Theme.Elanor.TrackDialog" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#F5F5F1</item>
         <item name="android:colorBackground">#242424</item>
