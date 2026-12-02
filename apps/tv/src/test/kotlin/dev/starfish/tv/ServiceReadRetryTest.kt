@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 class ServiceReadRetryTest {
     @Test fun closedReadConnectionRetriesButAnAmbiguousPostIsNeverRepeated() = runBlocking {
         val server = MockWebServer()
-        server.start()
+        server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
         try {
             val client = ApplicationProvider.getApplicationContext<StarfishApplication>().client
             server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
