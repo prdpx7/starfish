@@ -19,19 +19,20 @@ import org.robolectric.annotation.Config
 class ServiceReadRetryTest {
     @Test fun closedReadConnectionRetriesButAnAmbiguousPostIsNeverRepeated() = runBlocking {
         val server = MockWebServer()
+        // Literal IP: the client disables OkHttp route fallback, so "localhost" resolving to ::1 first would fail.
         server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
         try {
             val client = ApplicationProvider.getApplicationContext<StarfishApplication>().client
             server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
             server.enqueue(MockResponse().setBody("ready"))
-            assertEquals("ready", client.get(server.url("/read").toString()).bodyAsText())
+            assertEquals("ready", client.get("http://127.0.0.1:${server.port}/read").bodyAsText())
             assertEquals("GET", server.takeRequest().method)
             assertEquals("GET", server.takeRequest().method)
             assertEquals(2, server.requestCount)
 
             server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
             server.enqueue(MockResponse().setBody("must-not-be-used"))
-            runCatching { client.post(server.url("/request").toString()).bodyAsText() }
+            runCatching { client.post("http://127.0.0.1:${server.port}/request").bodyAsText() }
                 .onSuccess { error("An ambiguous POST was treated as acknowledged") }
             assertEquals("POST", server.takeRequest().method)
             assertEquals(3, server.requestCount)
