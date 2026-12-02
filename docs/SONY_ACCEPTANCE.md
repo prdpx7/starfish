@@ -1,6 +1,6 @@
 # Sony cold-start, search and Odyssey acceptance — 2026-11-16
 
-User explicitly authorized a clean install, physical-TV operation, Odyssey playback, restarting from the beginning, recording issues and fixing them. This is an execution log, not release certification. Evidence directory: `artifacts/sony-elanor/fresh-install-20261116-182440/`. Credentials are in the user-requested ignored, untracked, mode-600 `.env`; never include their values in evidence.
+User explicitly authorized a clean install, physical-TV operation, Odyssey playback, restarting from the beginning, recording issues and fixing them. This is an execution log, not release certification. Evidence directory: `artifacts/sony-starfish/fresh-install-20261116-182440/`. Credentials are in the user-requested ignored, untracked, mode-600 `.env`; never include their values in evidence.
 
 ## Issues and disposition
 
@@ -26,7 +26,7 @@ The user now requires real Pi API integration and request/download/progress test
 
 ## Physical evidence so far
 
-- Fresh candidate `41970f4d…` installed after removing Elanor; Finesse already absent. Installed base APK was pulled and byte-compared. No old protected credentials migrated. Later fixes use in-place updates.
+- Fresh candidate `41970f4d…` installed after removing Starfish; Finesse already absent. Installed base APK was pulled and byte-compared. No old protected credentials migrated. Later fixes use in-place updates.
 - Cold relaunch after update reached signed-in Home. First cold screenshot captured Android's screensaver, not an app failure; woke the display and repeated before accepting evidence.
 - Search → real library Odyssey detail → Resume works after S-03. Library metadata reports 2026/172 minutes; content identity beyond server metadata is not independently certified.
 - Source reported by Jellyfin: HEVC Main 10, level 150, 3840×2160, ~23.976 fps, HDR10, DTS-HD MA and alternate EAC3 audio.

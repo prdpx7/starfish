@@ -1,8 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <application android:name="dev.elanor.platform.AndroidClientApplication"
-        android:label="Elanor" android:icon="@drawable/app_icon" android:theme="@style/Theme.Elanor.Mobile"
+    <application android:name="dev.starfish.platform.AndroidClientApplication"
+        android:label="Starfish" android:icon="@drawable/app_icon" android:theme="@style/Theme.Starfish.Mobile"
         android:allowBackup="false" android:usesCleartextTraffic="true" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout">

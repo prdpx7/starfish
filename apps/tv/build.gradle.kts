@@ -1,13 +1,13 @@
 plugins { id("com.android.application"); kotlin("android"); kotlin("plugin.compose"); kotlin("plugin.serialization") }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 android {
-    namespace = "dev.elanor.tv"
+    namespace = "dev.starfish.tv"
     sourceSets.getByName("androidTest") {
         java.srcDir(rootProject.file("tests/android-fixtures"))
         assets.srcDir(rootProject.file("public"))
     }
     compileSdk = 35
-    defaultConfig { applicationId = "dev.elanor.tv"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.1.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig { applicationId = "dev.starfish.tv"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.1.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     testOptions { unitTests.isIncludeAndroidResources = true }
     testBuildType = providers.gradleProperty("testBuildType").getOrElse("debug")
     buildFeatures { compose = true; buildConfig = true }
@@ -53,9 +53,9 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
-    System.getenv("ELANOR_TEST_JAVA")?.let { executable = it }
+    System.getenv("STARFISH_TEST_JAVA")?.let { executable = it }
     maxHeapSize = "1024m"
     testLogging { events("started", "passed", "failed") }
     systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
-    systemProperty("elanor.screenshots", rootProject.layout.projectDirectory.dir("artifacts/native").asFile.absolutePath)
+    systemProperty("starfish.screenshots", rootProject.layout.projectDirectory.dir("artifacts/native").asFile.absolutePath)
 }

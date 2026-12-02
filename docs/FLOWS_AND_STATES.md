@@ -1,8 +1,8 @@
-# Elanor navigation, workflows and state rules
+# Starfish navigation, workflows and state rules
 
-Current setup direction (2026-11-10): direct existing-service clients, no Elanor backend proxy. Native mobile-assisted QR setup is planned; current TV sign-in is direct Jellyfin with optional Seerr. Separate local SQLite databases do not synchronize themselves. See [connection architecture](CLIENT_ARCHITECTURE.md).
+Current setup direction (2026-11-10): direct existing-service clients, no Starfish backend proxy. Native mobile-assisted QR setup is planned; current TV sign-in is direct Jellyfin with optional Seerr. Separate local SQLite databases do not synchronize themselves. See [connection architecture](CLIENT_ARCHITECTURE.md).
 
-Canonical behavior specification. Read [product principles](PRODUCT_GUIDE.md) and [UI specification](UI_SPEC.md) first. The latest [client-only architecture decision](CLIENT_ARCHITECTURE.md) supersedes references here to a Elanor backend, server-owned integration routes and backend bookmark/notification storage. Preserve the user journeys and permission rules through direct existing-service APIs and client-local SQLite. The native client now accesses Jellyfin/Seerr directly, with optional encrypted Radarr/Prowlarr/qBittorrent configuration and movie transfer/import tracking. Fine-grained search diagnostics, authorized recovery, Sonarr and subtitle acquisition remain outstanding; see [implementation status](IMPLEMENTATION_STATUS.md). Routes below describe intended app destinations, not working HTTP endpoints unless explicitly marked current.
+Canonical behavior specification. Read [product principles](PRODUCT_GUIDE.md) and [UI specification](UI_SPEC.md) first. The latest [client-only architecture decision](CLIENT_ARCHITECTURE.md) supersedes references here to a Starfish backend, server-owned integration routes and backend bookmark/notification storage. Preserve the user journeys and permission rules through direct existing-service APIs and client-local SQLite. The native client now accesses Jellyfin/Seerr directly, with optional encrypted Radarr/Prowlarr/qBittorrent configuration and movie transfer/import tracking. Fine-grained search diagnostics, authorized recovery, Sonarr and subtitle acquisition remain outstanding; see [implementation status](IMPLEMENTATION_STATUS.md). Routes below describe intended app destinations, not working HTTP endpoints unless explicitly marked current.
 
 ## 1. Navigation map and route inventory
 
@@ -141,7 +141,7 @@ The six UI checkpoints group the steps as request, library manager, search/selec
 2. Journey opens with the current explanation and relevant next action above the timeline.
 3. Evidence names source service, observed time and concrete sanitized facts. If cause is inferred, label it as an inference rather than a confirmed error.
 4. User chooses an authorized cause-specific action. Show acknowledgment/busy state, not instant success.
-5. The client issues only a supported, authorized command to the responsible existing service and waits for fresh observations. Repeated taps do not create repeated downloads. Do not add a Elanor server or embed broad service keys to enable this path.
+5. The client issues only a supported, authorized command to the responsible existing service and waits for fresh observations. Repeated taps do not create repeated downloads. Do not add a Starfish server or embed broad service keys to enable this path.
 6. Record the attempted recovery and outcome in history, preserving prior failures.
 7. If the underlying cause persists, retain the issue and give a useful explanation. Escalate to in-app owner diagnostics when the viewer cannot fix permissions, indexer credentials or storage configuration.
 8. Back returns to the same request filter/card without clearing the request.

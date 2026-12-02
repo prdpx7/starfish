@@ -6,9 +6,9 @@ import {join} from 'node:path';
 const read = path => readFile(new URL('../'+path,import.meta.url),'utf8');
 const css = await read('src/style.css');
 const spec = await read('docs/UI_SPEC.md');
-const tv = await read('apps/tv/src/main/kotlin/dev/elanor/tv/ElanorTheme.kt');
-const phone = await read('apps/android/src/main/kotlin/dev/elanor/mobile/MobileTheme.kt');
-const apple = await read('apps/ios/Elanor/Views/CinemaStyle.swift');
+const tv = await read('apps/tv/src/main/kotlin/dev/starfish/tv/StarfishTheme.kt');
+const phone = await read('apps/android/src/main/kotlin/dev/starfish/mobile/MobileTheme.kt');
+const apple = await read('apps/ios/Starfish/Views/CinemaStyle.swift');
 const canonical = Object.fromEntries([...spec.matchAll(/\| `color\.(\w+)` \| `#([0-9A-F]{6})`/g)].map(([,name,value])=>[name,value]));
 const cssTokens = Object.fromEntries([...css.matchAll(/--([\w-]+):([^;}]+)/g)].map(([,name,value])=>[name,value]));
 const kotlinColor = (source,name) => source.match(new RegExp(`val ${name} = Color\\(0xFF([0-9A-F]{6})\\)`))?.[1];
@@ -42,7 +42,8 @@ test('browser, Android clients, Apple source and launcher art agree with the can
   }
   for(const path of ['apps/tv/src/main/res/drawable/app_icon.xml','apps/tv/src/main/res/drawable/tv_banner.xml','apps/android/src/main/res/drawable/app_icon.xml']) {
     const vector=await read(path);
-    assert.deepEqual([...vector.matchAll(/fillColor="#([0-9A-F]{6})"/g)].map(m=>m[1]),[canonical.canvas,canonical.brand],path);
+    assert.ok(vector.includes(`android:fillColor="#${canonical.canvas}"`),path+' starts from the canvas');
+    assert.ok(vector.includes(`android:color="#FF${canonical.brand}"`),path+' lights the mark with the brand gradient');
   }
   for(const path of ['apps/tv/src/main/res/values/styles.xml','apps/android/src/main/res/values/styles.xml']) {
     assert.ok((await read(path)).includes(`name="android:windowBackground">#${canonical.canvas}<`),path);
@@ -72,19 +73,19 @@ test('watch progress uses brand, while transfer, focus and semantic status retai
   assert.match(css,/\.seek\{[^}]*accent-color:var\(--watch-progress\)/);
   assert.match(tv,/val WatchProgress = Brand/);
   const paths=[
-    ['apps/tv/src/main/kotlin/dev/elanor/tv/ServiceScreens.kt',/background\(ElanorColors\.TransferProgress\)/],
-    ['apps/tv/src/main/kotlin/dev/elanor/tv/PlayerTransport.kt',/drawLine\(ElanorColors\.WatchProgress/],
-    ['apps/android/src/main/kotlin/dev/elanor/mobile/DetailScreens.kt',/color = TransferProgress, trackColor/],
-    ['apps/android/src/main/kotlin/dev/elanor/mobile/MobilePlayer.kt',/setPlayedColor\(Brand\.toArgb\(\)\)/],
-    ['apps/ios/Elanor/Views/DetailScreens.swift',/ProgressView\(value: min\(1, max\(0, percent \/ 100\)\)\)\.tint\(ElanorColor\.transferProgress\)/],
+    ['apps/tv/src/main/kotlin/dev/starfish/tv/ServiceScreens.kt',/fill = (if \([^)]*\) StarfishColors\.Secondary else )?StarfishColors\.TransferProgress/],
+    ['apps/tv/src/main/kotlin/dev/starfish/tv/PlayerTransport.kt',/drawLine\(StarfishColors\.WatchProgress/],
+    ['apps/android/src/main/kotlin/dev/starfish/mobile/DetailScreens.kt',/color = TransferProgress, trackColor/],
+    ['apps/android/src/main/kotlin/dev/starfish/mobile/MobilePlayer.kt',/setPlayedColor\(Brand\.toArgb\(\)\)/],
+    ['apps/ios/Starfish/Views/DetailScreens.swift',/ProgressView\(value: min\(1, max\(0, percent \/ 100\)\)\)\.tint\(StarfishColor\.transferProgress\)/],
   ];
   for(const [path,pattern] of paths) assert.match(await read(path),pattern,path);
-  const player=await read('apps/android/src/main/kotlin/dev/elanor/mobile/MobilePlayer.kt');
+  const player=await read('apps/android/src/main/kotlin/dev/starfish/mobile/MobilePlayer.kt');
   const buffered=player.match(/setBufferedColor\(Color\(0xFF([0-9A-F]{6})\)/)?.[1];
   assert.ok(buffered,'Configure the native buffered rail rather than leaving the bright Media3 default');
   assert.ok(contrast(canonical.progress,buffered)>=3,'Played and buffered positions must remain distinguishable');
   for(const role of ['success','warning','error']) assert.equal(swiftColor(role),canonical[role]);
-  assert.match(await read('apps/ios/Elanor/Views/DetailScreens.swift'),/request\.stage == "ready" \? ElanorColor\.success : ElanorColor\.warning/);
+  assert.match(await read('apps/ios/Starfish/Views/DetailScreens.swift'),/request\.stage == "ready" \? StarfishColor\.success : StarfishColor\.warning/);
 });
 
 async function productionFiles(root) {
@@ -93,7 +94,7 @@ async function productionFiles(root) {
   return paths.flat();
 }
 test('owned production UI contains no orphaned scarlet brand or progress literals',async()=>{
-  for(const root of ['src','apps/tv/src/main','apps/android/src/main','apps/ios/Elanor']) {
+  for(const root of ['src','apps/tv/src/main','apps/android/src/main','apps/ios/Starfish']) {
     for(const path of await productionFiles(root)) {
       assert.doesNotMatch(await read(path),/#(?:f13643|e33342|e53945|ec3544)\b|0xFF(?:F13643|E33342)\b|green: 54\/255, blue: 67\/255/i,path);
     }

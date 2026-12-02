@@ -13,7 +13,7 @@ class ProtocolTest(unittest.TestCase):
     uid = 10123
 
     def marker(self, **changes):
-        fields = dict(elanor_checkpoint="saved", fixture_run=self.fixture_run, fixture_uid=str(self.uid),
+        fields = dict(starfish_checkpoint="saved", fixture_run=self.fixture_run, fixture_uid=str(self.uid),
                       fixture_pid="5432", envelope_sha256="abc123ef" * 8)
         fields.update(changes)
         return "\n".join(f"INSTRUMENTATION_STATUS: {key}={value}" for key, value in fields.items())
@@ -23,7 +23,7 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual((5432, self.uid, "abc123ef" * 8), (proof["pid"], proof["uid"], proof["envelopeSha256"]))
 
     def test_rejects_old_run_wrong_stage_or_foreign_uid(self):
-        for changes in [dict(fixture_run="old"), dict(elanor_checkpoint="removed"), dict(fixture_uid="10080")]:
+        for changes in [dict(fixture_run="old"), dict(starfish_checkpoint="removed"), dict(fixture_uid="10080")]:
             with self.subTest(changes=changes), self.assertRaises(RuntimeError):
                 driver.parse_checkpoint(self.marker(**changes), "saved", self.fixture_run, self.uid)
 

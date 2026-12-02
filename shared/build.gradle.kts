@@ -4,7 +4,7 @@ kotlin {
     jvm()
     listOf(iosArm64(), iosSimulatorArm64(), iosX64()).forEach { target ->
         target.binaries.framework {
-            baseName = "ElanorCore"
+            baseName = "StarfishCore"
             isStatic = true
             export("androidx.lifecycle:lifecycle-viewmodel:2.9.0")
         }
@@ -39,8 +39,8 @@ kotlin {
     }
 }
 android {
-    namespace = "dev.elanor.core"
-    testNamespace = "dev.elanor.core.test"
+    namespace = "dev.starfish.core"
+    testNamespace = "dev.starfish.core.test"
     compileSdk = 35
     defaultConfig {
         minSdk = 26

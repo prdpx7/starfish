@@ -19,9 +19,9 @@ test('native review serves the current transfer fixtures and APK without exposin
   const path=`/artifacts/native/${name}.png`;const r=await fetch(origin+path,{signal:AbortSignal.timeout(5000)});
   assert.equal(r.status,200,path);assert.equal(r.headers.get('content-type'),'image/png');assert.deepEqual(Buffer.from(await r.arrayBuffer()),await readFile(`artifacts/native/${name}.png`));
  }
- const r=await fetch(origin+'/downloads/elanor-tv-debug.apk',{signal:AbortSignal.timeout(5000)});
+ const r=await fetch(origin+'/downloads/starfish-tv-debug.apk',{signal:AbortSignal.timeout(5000)});
  assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'application/vnd.android.package-archive');
- assert.deepEqual(Buffer.from(await r.arrayBuffer()),await readFile('artifacts/downloads/elanor-tv-debug.apk'));
+ assert.deepEqual(Buffer.from(await r.arrayBuffer()),await readFile('artifacts/downloads/starfish-tv-debug.apk'));
 });
 test('curated player AVD fixtures are served without exposing raw diagnostics',async(t)=>{
  const names=['1080p','720p'].flatMap(size=>['paused','seek','subtitles','audio','loading'].map(state=>`player-${state}-${size}-tv`));

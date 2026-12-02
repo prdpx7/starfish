@@ -23,18 +23,18 @@ class BuildDriverTests(unittest.TestCase):
         # Apple headers, substitute Swift modules or compiler output is created.
         values = dict(swiftc="/tools/swiftc", linker="/tools/ld64.lld", sdk=Path("/input/iPhoneOS.sdk"),
             resource=Path("/input/swift"), builtins=Path("/input/clang/include"), runtime=Path("/input/libclang_rt.ios.a"),
-            framework=Path("/input/ElanorCore.framework"), config=build.settings(), sdk_version="26.0",
-            module_cache=Path("/output/cache"), app_sources=build.sources(), executable=Path("/output/Elanor"), typecheck_only=False)
+            framework=Path("/input/StarfishCore.framework"), config=build.settings(), sdk_version="26.0",
+            module_cache=Path("/output/cache"), app_sources=build.sources(), executable=Path("/output/Starfish"), typecheck_only=False)
         values.update(overrides)
         return build.compiler_command(**values)
 
     def test_full_app_command_includes_every_real_app_source_not_transport_subset(self):
         command = self.command()
         included = {Path(arg) for arg in command if arg.endswith(".swift")}
-        self.assertEqual(included, set((ROOT / "Elanor").rglob("*.swift")))
-        for relative in ["ElanorApp.swift", "AppStore.swift", "Playback/ApplePlayback.swift",
+        self.assertEqual(included, set((ROOT / "Starfish").rglob("*.swift")))
+        for relative in ["StarfishApp.swift", "AppStore.swift", "Playback/ApplePlayback.swift",
                          "Playback/AuthenticatedMedia.swift", "Storage/ProtectedStorage.swift"]:
-            self.assertIn(ROOT / "Elanor" / relative, included)
+            self.assertIn(ROOT / "Starfish" / relative, included)
         self.assertFalse(any("Tests" in part for path in included for part in path.parts))
         self.assertEqual(command[command.index("-module-name") + 1], build.settings()["PRODUCT_NAME"])
 
@@ -97,17 +97,17 @@ class BuildDriverTests(unittest.TestCase):
 
     def test_header_only_interface_is_allowed_for_typing_but_never_for_app_link(self):
         # A deliberately incomplete interface fixture, not a pretend SDK or
-        # an importable ElanorCore implementation. No compiler is invoked.
+        # an importable StarfishCore implementation. No compiler is invoked.
         with tempfile.TemporaryDirectory() as folder:
-            framework = Path(folder) / "ElanorCore.framework"
+            framework = Path(folder) / "StarfishCore.framework"
             (framework / "Headers").mkdir(parents=True)
             (framework / "Modules").mkdir()
-            (framework / "Headers/ElanorCore.h").touch()
+            (framework / "Headers/StarfishCore.h").touch()
             (framework / "Modules/module.modulemap").touch()
             build.validate_framework(framework, typecheck_only=True)
             with self.assertRaisesRegex(ValueError, "Header-only"):
                 build.validate_framework(framework, typecheck_only=False)
-            (framework / "ElanorCore").write_bytes(b"\x7fELFhost-not-ios")
+            (framework / "StarfishCore").write_bytes(b"\x7fELFhost-not-ios")
             with self.assertRaisesRegex(ValueError, "static"):
                 build.validate_framework(framework, typecheck_only=False)
 
@@ -117,7 +117,7 @@ class BuildDriverTests(unittest.TestCase):
             previous = root / "output" / (build.settings()["PRODUCT_NAME"] + ".app")
             previous.mkdir(parents=True)
             (previous / "previous-build").write_bytes(b"preserve-me")
-            command = [sys.executable, str(ROOT / "build.py"), "--framework", str(root / "missing/ElanorCore.framework"),
+            command = [sys.executable, str(ROOT / "build.py"), "--framework", str(root / "missing/StarfishCore.framework"),
                        "--sdk", str(root / "no-sdk"), "--toolchain", str(root / "no-toolchain"), "--output", str(root / "output")]
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)

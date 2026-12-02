@@ -1,14 +1,14 @@
 plugins { id("com.android.application"); kotlin("android"); kotlin("plugin.compose") }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 android {
-    namespace = "dev.elanor.mobile"
+    namespace = "dev.starfish.mobile"
     sourceSets.getByName("androidTest") {
         java.srcDir(rootProject.file("tests/android-fixtures"))
         assets.srcDir(rootProject.file("public"))
     }
     compileSdk = 35
     defaultConfig {
-        applicationId = "dev.elanor.mobile"
+        applicationId = "dev.starfish.mobile"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -46,6 +46,6 @@ dependencies {
 tasks.withType<Test>().configureEach {
     maxHeapSize = "1024m"
     systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
-    systemProperty("elanor.screenshots", rootProject.layout.projectDirectory.dir("artifacts/mobile").asFile.absolutePath)
+    systemProperty("starfish.screenshots", rootProject.layout.projectDirectory.dir("artifacts/mobile").asFile.absolutePath)
     testLogging { events("passed", "failed") }
 }

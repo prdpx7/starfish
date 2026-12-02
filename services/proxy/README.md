@@ -1,6 +1,6 @@
-# Elanor proxy (Go) — legacy
+# Starfish proxy (Go) — legacy
 
-**Superseded 2026-11-10:** the user chose direct existing servers and future phone-assisted TV setup, with no Elanor backend proxy. Do not extend or require this component. Historical deployment has not been removed; saved-session compatibility remains. New TV sign-in no longer offers proxy enrollment. See [current architecture](../../docs/CLIENT_ARCHITECTURE.md). Commands and implementation notes below document the earlier slice, not a deployment instruction.
+**Superseded 2026-11-10:** the user chose direct existing servers and future phone-assisted TV setup, with no Starfish backend proxy. Do not extend or require this component. Historical deployment has not been removed; saved-session compatibility remains. New TV sign-in no longer offers proxy enrollment. See [current architecture](../../docs/CLIENT_ARCHITECTURE.md). Commands and implementation notes below document the earlier slice, not a deployment instruction.
 
 First backend slice for the user-selected optional proxy architecture, 2026-11-06. Standard library only; Go 1.24+. Existing direct service configuration remains available in the native app.
 
@@ -30,13 +30,13 @@ From this directory:
 ```
 
 ```sh
- go build -trimpath -o ../../artifacts/elanor-proxy-linux-amd64 .
+ go build -trimpath -o ../../artifacts/starfish-proxy-linux-amd64 .
 ```
 
 For the Pi, cross-compile on the development PC:
 
 ```sh
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o ../../artifacts/elanor-proxy-linux-arm64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o ../../artifacts/starfish-proxy-linux-arm64 .
 ```
 
 ## Owner configuration
@@ -46,13 +46,13 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o ../../artifacts/elan
 Example setup command, with credential JSON provided on standard input:
 
 ```sh
-./artifacts/elanor-proxy-linux-amd64 setup -data /private/elanor-proxy -jellyfin http://192.168.1.20:8096 -seerr http://192.168.1.20:5055 -public-url http://YOUR_PROXY_HOST:4180
+./artifacts/starfish-proxy-linux-amd64 setup -data /private/starfish-proxy -jellyfin http://192.168.1.20:8096 -seerr http://192.168.1.20:5055 -public-url http://YOUR_PROXY_HOST:4180
 ```
 
 Start the configured proxy:
 
 ```sh
-./artifacts/elanor-proxy-linux-amd64 serve -data /private/elanor-proxy -listen 127.0.0.1:4180
+./artifacts/starfish-proxy-linux-amd64 serve -data /private/starfish-proxy -listen 127.0.0.1:4180
 ```
 
 Bind an explicitly chosen LAN address for direct LAN clients, or retain loopback behind an HTTPS reverse proxy. This repo does not include credentials. The current private deployment is documented in [proxy deployment](../../docs/PROXY_DEPLOYMENT.md).
@@ -63,4 +63,4 @@ Bind an explicitly chosen LAN address for direct LAN clients, or retain loopback
 - One linked viewer per proxy instance in this first slice. Per-device revocation, owner configuration UI, multiple profiles, credential relinking/rotation remain work. `scripts/deploy-proxy.py` builds on the PC and installs the first Pi instance as a restricted Docker container.
 - Jellyfin and Seerr only. Radarr/Prowlarr/qBittorrent remain existing direct client capabilities; proxy adapters for those and future services are not implemented. No acquisition/import progress is invented from Seerr status.
 - Existing relative Jellyfin source/subtitle URLs work with the `/jellyfin` base-aware native resolver. Absolute URLs advertising a different upstream origin remain rejected by the client; broad live format/HLS/WebSocket compatibility still requires integration testing.
-- This is a new small proxy. The older Node experiment in `services/elanor/` remains historical and is not deployed by this implementation.
+- This is a new small proxy. The older Node experiment in `services/starfish/` remains historical and is not deployed by this implementation.

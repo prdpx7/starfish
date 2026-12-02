@@ -28,7 +28,7 @@ Earlier smoke/diagnostic runs are excluded. Screenshot inspection exposed partia
 
 ## Method
 
-`scripts/benchmark-tv.py` refuses devices other than an emulator named `finesse-tv`. It installs the separate `dev.elanor.tv.benchmark` application and its test APK, resets only that disposable package, and seeds an encrypted synthetic viewer through instrumentation. The normal Elanor package, credentials and cache are not modified. The harness stops its app, removes its ADB reverse mapping and closes the fixture server on exit; it leaves the AVD running.
+`scripts/benchmark-tv.py` refuses devices other than an emulator named `finesse-tv`. It installs the separate `dev.starfish.tv.benchmark` application and its test APK, resets only that disposable package, and seeds an encrypted synthetic viewer through instrumentation. The normal Starfish package, credentials and cache are not modified. The harness stops its app, removes its ADB reverse mapping and closes the fixture server on exit; it leaves the AVD running.
 
 The benchmark variant inherits debug configuration: unminified, debuggable, debug-signed, without a baseline profile. The fixture contains 40 movies, eight resume items, 12 favorites and small synthetic 320×180 PNG artwork. HTTP stays on PC loopback through ADB reverse, without injected delay or Pi access. This is deliberately a lightweight, reproducible corpus; it does not represent a large production image library.
 

@@ -1,6 +1,6 @@
 # Heavy 4K playback: Jellyfin source comparison
 
-2026-11-16. Requested by the user; read-only source review, not a playback benchmark. Elanor's newly installed TV build is `65d7199f1abcdc07b0d190d2273cc72179add62dabd763d0945ce768353fca31`. No performance-setting change or heavy-video playback was performed during this review. The user has the physical remote.
+2026-11-16. Requested by the user; read-only source review, not a playback benchmark. Starfish's newly installed TV build is `65d7199f1abcdc07b0d190d2273cc72179add62dabd763d0945ce768353fca31`. No performance-setting change or heavy-video playback was performed during this review. The user has the physical remote.
 
 ## Implementation follow-up (local candidate, not installed)
 
@@ -10,9 +10,9 @@ The user subsequently authorized implementing measurements and tighter capabilit
 
 ## Verdict
 
-**Elanor has a plausible native playback foundation, but sustained heavy-4K performance is unverified.** It is not defensible to call it performant or to declare it incapable of 4K without measurements. Our capability negotiation and observability are materially less complete than Jellyfin Android TV's. The recent visual improvements do not prove decoder throughput.
+**Starfish has a plausible native playback foundation, but sustained heavy-4K performance is unverified.** It is not defensible to call it performant or to declare it incapable of 4K without measurements. Our capability negotiation and observability are materially less complete than Jellyfin Android TV's. The recent visual improvements do not prove decoder throughput.
 
-Reference is released Jellyfin Android TV **v0.20.0**, commit `45c52925661ff51427cea46ebabcd3de656276cc`, in `artifacts/research/jellyfin-androidtv/`. Review concentrates on the **default player**, not the disabled-by-default rewrite. Media3 1.8.0 source used to verify Elanor defaults is saved under `artifacts/research/media3-1.8.0/`. Neither upstream checkout was modified or deployed.
+Reference is released Jellyfin Android TV **v0.20.0**, commit `45c52925661ff51427cea46ebabcd3de656276cc`, in `artifacts/research/jellyfin-androidtv/`. Review concentrates on the **default player**, not the disabled-by-default rewrite. Media3 1.8.0 source used to verify Starfish defaults is saved under `artifacts/research/media3-1.8.0/`. Neither upstream checkout was modified or deployed.
 
 ## What actually decodes the video
 
@@ -20,13 +20,13 @@ Both clients use this general pipeline:
 
 `Jellyfin-negotiated stream → HTTP / extractor → Media3 sample queues → Android MediaCodec decoder → native video surface → display`
 
-Hardware decoding, when actually selected and supported, runs on the device's codec hardware. Compose draws UI over the video; it does not decode a movie into a series of UI bitmaps. Elanor uses Media3 `PlayerView`, whose default surface is **SurfaceView**; the released Jellyfin default player also embeds PlayerView without overriding that default. Do not diagnose our Compose UI as inherently forcing CPU decoding or a TextureView copy path.
+Hardware decoding, when actually selected and supported, runs on the device's codec hardware. Compose draws UI over the video; it does not decode a movie into a series of UI bitmaps. Starfish uses Media3 `PlayerView`, whose default surface is **SurfaceView**; the released Jellyfin default player also embeds PlayerView without overriding that default. Do not diagnose our Compose UI as inherently forcing CPU decoding or a TextureView copy path.
 
 Jellyfin does not implement a magic, universally faster 4K decoder. Its advantage is the negotiation, output handling, recovery and compatibility work around the engine.
 
 ## Source-backed differences
 
-| Concern | Released Jellyfin implementation | Elanor at initial installed-build audit | Consequence |
+| Concern | Released Jellyfin implementation | Starfish at initial installed-build audit | Consequence |
 |---|---|---|---|
 | Decoder construction | `VideoManager.java` configures `DefaultRenderersFactory`, enables decoder-initialization fallback, and enables available extension renderers; preference can prefer extensions. | `PlaybackPlayer.kt` uses default `ExoPlayer.Builder`; no explicit decoder fallback policy or extension package. | Initialization recovery is less complete. Enabling fallback alone is not a throughput optimization: the next decoder can be slower/software. |
 | HEVC / 10-bit / HDR | `MediaCodecQuery`, `HevcCodecCapabilities` and `deviceProfile.kt` inspect profile/level, Main10, specific Dolby Vision/HDR10/HDR10+ capabilities and build conditional server profiles. Known Fire TV/Shield defects have explicit handling. | `DeviceProfile.kt` checks MIME presence and maximum dimensions, capped at 3840×2160. No equivalent profile/level/bit-depth/HDR restrictions. | Saying “HEVC decoder exists” is insufficient for a particular heavy 4K file. We can over-advertise capability. Maximum dimensions are not proof of sustained frame rate. |
@@ -41,7 +41,7 @@ Jellyfin does not implement a magic, universally faster 4K decoder. Its advantag
 
 ### Why buffer size is not the whole answer
 
-At **100Mbps**, encoded payload alone is approximately **12.5MB/s**: ten seconds is about **125MB**, before decoder/output buffers, audio and UI memory. These are arithmetic examples, not measured Elanor memory use.
+At **100Mbps**, encoded payload alone is approximately **12.5MB/s**: ten seconds is about **125MB**, before decoder/output buffers, audio and UI memory. These are arithmetic examples, not measured Starfish memory use.
 
 Media3 1.8.0 `DefaultLoadControl.shouldContinueLoading()` checks allocated bytes as well as buffered duration. Its default does not prioritize reaching the time threshold over the byte threshold. The nominal 50-second duration therefore does not mean that every 100Mbps stream receives 625MB of buffered payload, nor is the byte target a strict cap on the app's total memory.
 
@@ -53,7 +53,7 @@ A larger buffer can mask short network interruptions. It cannot make an unsuppor
 - Earlier real Sony “Steal This Film” playback was server-transcoded H.264/AAC with pause/seek/resume position evidence. It does not establish 4K decode throughput, native HDR, direct play, audible multichannel audio or A/V sync.
 - `docs/PERFORMANCE_BASELINE.md` records a **2026-11-06 debug emulator UI** baseline on a different APK. Its frame/memory/startup figures are not current Sony or 4K video results. UI `gfxinfo` alone cannot certify decoded-video smoothness.
 - Final 38 native UI/media fixture executions validate behaviour at 720p/1080p display configurations. Display screenshot dimensions do not establish source decode resolution or physical 4K output. The Sony's existing 1920×1080 UI override is not, by itself, proof that a native video surface cannot output 4K; measure the actual video and display mode.
-- The newly installed Elanor retained sign-in and displayed its real Home. Installation/UI proof is separate from performance proof.
+- The newly installed Starfish retained sign-in and displayed its real Home. Installation/UI proof is separate from performance proof.
 
 ## Engineering sequence (steps 1 and part of 2 now implemented locally)
 
@@ -79,4 +79,4 @@ No product code was changed during the initial audit; the later authorized imple
 - [Media3 1.8.0 decoder-fallback semantics](https://github.com/androidx/media/blob/1.8.0/libraries/exoplayer/src/main/java/androidx/media3/exoplayer/DefaultRenderersFactory.java#L191-L203)
 - [Media3 1.8.0 PlayerView surface](https://github.com/androidx/media/blob/1.8.0/libraries/ui/src/main/java/androidx/media3/ui/PlayerView.java)
 
-Local Elanor sources: `shared/src/androidMain/kotlin/dev/elanor/platform/{DeviceProfile,PlaybackPlayer,AndroidPlaybackSession}.kt`, `shared/src/commonMain/kotlin/dev/elanor/core/Jellyfin.kt`, `apps/tv/src/main/kotlin/dev/elanor/tv/PlayerTransport.kt`, `shared/build.gradle.kts`.
+Local Starfish sources: `shared/src/androidMain/kotlin/dev/starfish/platform/{DeviceProfile,PlaybackPlayer,AndroidPlaybackSession}.kt`, `shared/src/commonMain/kotlin/dev/starfish/core/Jellyfin.kt`, `apps/tv/src/main/kotlin/dev/starfish/tv/PlayerTransport.kt`, `shared/build.gradle.kts`.

@@ -53,10 +53,10 @@ port="$(python3 -c "from pathlib import Path; print(int(Path('$folder/port').rea
 "$adb" -s "$serial" install -r apps/tv/build/outputs/apk/debug/tv-debug.apk
 "$adb" -s "$serial" install -r apps/tv/build/outputs/apk/androidTest/debug/tv-debug-androidTest.apk
 "$adb" -s "$serial" shell am instrument -w -r -e fixtureOrigin "http://127.0.0.1:$port" \
-    -e class dev.elanor.tv.PlaybackIntegrationTest,dev.elanor.tv.PlayerRemoteIntegrationTest \
-    dev.elanor.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$folder/instrumentation.log"
+    -e class dev.starfish.tv.PlaybackIntegrationTest,dev.starfish.tv.PlayerRemoteIntegrationTest \
+    dev.starfish.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$folder/instrumentation.log"
 grep -q 'OK (16 tests)' "$folder/instrumentation.log"
-"$adb" -s "$serial" pull /sdcard/Android/data/dev.elanor.tv/files/player-ux "$folder/"
+"$adb" -s "$serial" pull /sdcard/Android/data/dev.starfish.tv/files/player-ux "$folder/"
 python3 - "$port" <<'PY'
 import json, sys, urllib.request
 from pathlib import Path

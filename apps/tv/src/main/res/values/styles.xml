@@ -1,17 +1,10 @@
 <resources>
-    <style name="Theme.Elanor" parent="android:style/Theme.Material.NoActionBar">
+    <style name="Theme.Starfish" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#161616</item>
-        <item name="android:colorAccent">#F5C518</item>
+        <item name="android:windowBackground">#0B0B0D</item>
+        <item name="android:colorAccent">#FF8A50</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowFullscreen">true</item>
-    </style>
-    <style name="Theme.Elanor.TrackDialog" parent="android:style/Theme.Material.Dialog.Alert">
-        <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#F5F5F1</item>
-        <item name="android:colorBackground">#242424</item>
-        <item name="android:textColorPrimary">#F5F5F1</item>
-        <item name="android:textColorSecondary">#B8B8B8</item>
     </style>
 </resources>

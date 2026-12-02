@@ -1,6 +1,6 @@
 // Shared app identity and compiler settings for Xcode and the Linux driver.
-PRODUCT_NAME = Elanor
-PRODUCT_BUNDLE_IDENTIFIER = dev.elanor.ios
+PRODUCT_NAME = Starfish
+PRODUCT_BUNDLE_IDENTIFIER = dev.starfish.ios
 MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1
 IPHONEOS_DEPLOYMENT_TARGET = 16.0

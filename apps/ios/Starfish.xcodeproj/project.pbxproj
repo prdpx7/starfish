@@ -1,0 +1,398 @@
+// !$*UTF8*$!
+{
+	"archiveVersion" = 1;
+	"classes" = {
+	};
+	"objectVersion" = 56;
+	"objects" = {
+		BEEDF191F2F18A20A4BE1F24 = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/AppStore.swift";
+			"sourceTree" = "<group>";
+		};
+		5D5E71AFAF2F8E4001ED0FAB = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = BEEDF191F2F18A20A4BE1F24;
+		};
+		A391B8F2C767E9336FB29283 = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/StarfishApp.swift";
+			"sourceTree" = "<group>";
+		};
+		DFE2B18940D2CB6B9D8E891A = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = A391B8F2C767E9336FB29283;
+		};
+		84ED30C8E9AA0C2BC5642398 = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/Playback/ApplePlayback.swift";
+			"sourceTree" = "<group>";
+		};
+		436DA40A2A12A3BE87E9A997 = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = 84ED30C8E9AA0C2BC5642398;
+		};
+		7CD24B627D97B2640852CEEC = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/Playback/AuthenticatedMedia.swift";
+			"sourceTree" = "<group>";
+		};
+		9EC7FEDC806C704E0A1EB0E1 = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = 7CD24B627D97B2640852CEEC;
+		};
+		7A4E368940782A492005A071 = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/Playback/HLSPlaylist.swift";
+			"sourceTree" = "<group>";
+		};
+		DB14D339BC29B995F24E31CE = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = 7A4E368940782A492005A071;
+		};
+		6EE4DB46255EBA06BBEB3FB5 = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/Playback/RelayRequest.swift";
+			"sourceTree" = "<group>";
+		};
+		BB7D636D613BEAD5C6A08338 = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = 6EE4DB46255EBA06BBEB3FB5;
+		};
+		7F27C652760C1FDFFC70B6F5 = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/Storage/AppleMetadata.swift";
+			"sourceTree" = "<group>";
+		};
+		9F94580A51DF4E07CC885C39 = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = 7F27C652760C1FDFFC70B6F5;
+		};
+		246F707A9FA54DAE7F1D45C7 = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/Storage/ProtectedStorage.swift";
+			"sourceTree" = "<group>";
+		};
+		55068297A40F08187BBDEA0F = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = 246F707A9FA54DAE7F1D45C7;
+		};
+		AE71D17FDE249BCF030FF14E = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/Views/Artwork.swift";
+			"sourceTree" = "<group>";
+		};
+		00B8D02149FAAD68AE6672F5 = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = AE71D17FDE249BCF030FF14E;
+		};
+		C00741E541D61134575BB351 = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/Views/BrowseScreens.swift";
+			"sourceTree" = "<group>";
+		};
+		A9780201FC33BFBBE6F7A76F = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = C00741E541D61134575BB351;
+		};
+		25C0A253275E3E3206F719D4 = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/Views/CinemaStyle.swift";
+			"sourceTree" = "<group>";
+		};
+		F719220DD6B3319E22106757 = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = 25C0A253275E3E3206F719D4;
+		};
+		DF88EF7D5083B220C31F501E = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/Views/DetailScreens.swift";
+			"sourceTree" = "<group>";
+		};
+		BDD47D41A46086302CDE04AB = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = DF88EF7D5083B220C31F501E;
+		};
+		07CFF04EDFC98896B760D4F9 = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "Starfish/Views/SettingsScreen.swift";
+			"sourceTree" = "<group>";
+		};
+		714BED4646504C7ADE3CF1EF = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = 07CFF04EDFC98896B760D4F9;
+		};
+		CA3F79E3106AE8C3295069CC = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "StarfishTests/StorageTests.swift";
+			"sourceTree" = "<group>";
+		};
+		DCA0368F55C969F7FC503FE1 = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = CA3F79E3106AE8C3295069CC;
+		};
+		A4CC6BC01A927E2A78FD3BEC = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.xml";
+			"path" = "Starfish/PrivacyInfo.xcprivacy";
+			"sourceTree" = "<group>";
+		};
+		06271BAF49532C879AA3C58B = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.plist.xml";
+			"path" = "Info.plist";
+			"sourceTree" = "<group>";
+		};
+		C568AD67CFC57B396222B166 = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.xcconfig";
+			"path" = "Configuration/Config.xcconfig";
+			"sourceTree" = "<group>";
+		};
+		81F31879437340D5CD6ED968 = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.application";
+			"path" = "Starfish.app";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		70F09BF32F6D77A92FF191B4 = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.cfbundle";
+			"path" = "StarfishTests.xctest";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		0A3E27B8CA818264D75C8D81 = {
+			"isa" = "PBXGroup";
+			"children" = (81F31879437340D5CD6ED968, 70F09BF32F6D77A92FF191B4);
+			"name" = "Products";
+			"sourceTree" = "<group>";
+		};
+		0D6E4079E36703EBD37C0072 = {
+			"isa" = "PBXGroup";
+			"children" = (BEEDF191F2F18A20A4BE1F24, A391B8F2C767E9336FB29283, 84ED30C8E9AA0C2BC5642398, 7CD24B627D97B2640852CEEC, 7A4E368940782A492005A071, 6EE4DB46255EBA06BBEB3FB5, 7F27C652760C1FDFFC70B6F5, 246F707A9FA54DAE7F1D45C7, AE71D17FDE249BCF030FF14E, C00741E541D61134575BB351, 25C0A253275E3E3206F719D4, DF88EF7D5083B220C31F501E, 07CFF04EDFC98896B760D4F9, CA3F79E3106AE8C3295069CC, 06271BAF49532C879AA3C58B, A4CC6BC01A927E2A78FD3BEC, C568AD67CFC57B396222B166, 0A3E27B8CA818264D75C8D81);
+			"sourceTree" = "<group>";
+		};
+		73EBF6644258C120893E685D = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "NO";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+				"ENABLE_TESTABILITY" = "YES";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG $(inherited)";
+			};
+			"baseConfigurationReference" = C568AD67CFC57B396222B166;
+		};
+		0B0C687DF8B6B8DC790B519C = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "NO";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+			};
+			"baseConfigurationReference" = C568AD67CFC57B396222B166;
+		};
+		3272F1BBB690DF71C98A5F04 = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (73EBF6644258C120893E685D, 0B0C687DF8B6B8DC790B519C);
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		B00CCDD09424E369308D67FA = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"INFOPLIST_FILE" = "Info.plist";
+				"GENERATE_INFOPLIST_FILE" = "NO";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"FRAMEWORK_SEARCH_PATHS" = ("$(inherited)", "$(SRCROOT)/../../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)");
+				"OTHER_LDFLAGS" = ("$(inherited)", "-framework", "StarfishCore", "-lsqlite3", "-lc++", "-ObjC");
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+				"ENABLE_TESTABILITY" = "YES";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG $(inherited)";
+			};
+		};
+		1B104479E55E37CF8A63CBDF = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"INFOPLIST_FILE" = "Info.plist";
+				"GENERATE_INFOPLIST_FILE" = "NO";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"FRAMEWORK_SEARCH_PATHS" = ("$(inherited)", "$(SRCROOT)/../../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)");
+				"OTHER_LDFLAGS" = ("$(inherited)", "-framework", "StarfishCore", "-lsqlite3", "-lc++", "-ObjC");
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+			};
+		};
+		1EFAE9B3C828760C8BEE7292 = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (B00CCDD09424E369308D67FA, 1B104479E55E37CF8A63CBDF);
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		22341BB87F410D35D057D37C = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "dev.starfish.ios.tests";
+				"PRODUCT_NAME" = "StarfishTests";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"FRAMEWORK_SEARCH_PATHS" = ("$(inherited)", "$(SRCROOT)/../../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)");
+				"OTHER_LDFLAGS" = ("$(inherited)", "-lsqlite3");
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Starfish.app/Starfish";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+				"ENABLE_TESTABILITY" = "YES";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG $(inherited)";
+			};
+		};
+		A188B1844D481F2A55033242 = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "dev.starfish.ios.tests";
+				"PRODUCT_NAME" = "StarfishTests";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"FRAMEWORK_SEARCH_PATHS" = ("$(inherited)", "$(SRCROOT)/../../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)");
+				"OTHER_LDFLAGS" = ("$(inherited)", "-lsqlite3");
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Starfish.app/Starfish";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+			};
+		};
+		6F5A63FB86266743E006029C = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (22341BB87F410D35D057D37C, A188B1844D481F2A55033242);
+			"defaultConfigurationIsVisible" = 0;
+			"defaultConfigurationName" = "Release";
+		};
+		D54F8EEB829DB13804D2A803 = {
+			"isa" = "PBXShellScriptBuildPhase";
+			"buildActionMask" = 2147483647;
+			"runOnlyForDeploymentPostprocessing" = 0;
+			"name" = "Build shared Kotlin framework";
+			"alwaysOutOfDate" = 1;
+			"inputPaths" = ();
+			"outputPaths" = ();
+			"shellPath" = "/bin/sh";
+			"shellScript" = "set -eu\nif [ \"${OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED:-NO}\" = \"YES\" ]; then exit 0; fi\ncd \"$SRCROOT/../..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
+		};
+		4BAA52CD09551E71BD6A8C1A = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"runOnlyForDeploymentPostprocessing" = 0;
+			"files" = (5D5E71AFAF2F8E4001ED0FAB, DFE2B18940D2CB6B9D8E891A, 436DA40A2A12A3BE87E9A997, 9EC7FEDC806C704E0A1EB0E1, DB14D339BC29B995F24E31CE, BB7D636D613BEAD5C6A08338, 9F94580A51DF4E07CC885C39, 55068297A40F08187BBDEA0F, 00B8D02149FAAD68AE6672F5, A9780201FC33BFBBE6F7A76F, F719220DD6B3319E22106757, BDD47D41A46086302CDE04AB, 714BED4646504C7ADE3CF1EF);
+		};
+		8DA1768C342356448C095741 = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = 2147483647;
+			"runOnlyForDeploymentPostprocessing" = 0;
+			"files" = ();
+		};
+		28C41AC5A6899093BDC95F52 = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = A4CC6BC01A927E2A78FD3BEC;
+		};
+		30E458ADCDB9E736299F6E2A = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"runOnlyForDeploymentPostprocessing" = 0;
+			"files" = (28C41AC5A6899093BDC95F52);
+		};
+		89E9EF1AEA70E591BD130627 = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = 244210E48437B6556980A702;
+			"proxyType" = 1;
+			"remoteGlobalIDString" = A172CEDCAE47474B615C54D5;
+			"remoteInfo" = "Starfish";
+		};
+		8FF7266AF7DED1D9FA08153A = {
+			"isa" = "PBXTargetDependency";
+			"target" = A172CEDCAE47474B615C54D5;
+			"targetProxy" = 89E9EF1AEA70E591BD130627;
+		};
+		A172CEDCAE47474B615C54D5 = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = 1EFAE9B3C828760C8BEE7292;
+			"buildPhases" = (D54F8EEB829DB13804D2A803, 4BAA52CD09551E71BD6A8C1A, 8DA1768C342356448C095741, 30E458ADCDB9E736299F6E2A);
+			"buildRules" = ();
+			"dependencies" = ();
+			"name" = "Starfish";
+			"productName" = "Starfish";
+			"productReference" = 81F31879437340D5CD6ED968;
+			"productType" = "com.apple.product-type.application";
+		};
+		F296AFA3A7864C7BBBFF8716 = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"runOnlyForDeploymentPostprocessing" = 0;
+			"files" = (DCA0368F55C969F7FC503FE1);
+		};
+		07BDFA379DA6C0B709AB96D5 = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = 2147483647;
+			"runOnlyForDeploymentPostprocessing" = 0;
+			"files" = ();
+		};
+		59830EBC3A4184110566BF1A = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = 6F5A63FB86266743E006029C;
+			"buildPhases" = (F296AFA3A7864C7BBBFF8716, 07BDFA379DA6C0B709AB96D5);
+			"buildRules" = ();
+			"dependencies" = (8FF7266AF7DED1D9FA08153A);
+			"name" = "StarfishTests";
+			"productName" = "StarfishTests";
+			"productReference" = 70F09BF32F6D77A92FF191B4;
+			"productType" = "com.apple.product-type.bundle.unit-test";
+		};
+		244210E48437B6556980A702 = {
+			"isa" = "PBXProject";
+			"attributes" = {
+				"LastUpgradeCheck" = "1600";
+				"BuildIndependentTargetsInParallel" = "YES";
+			};
+			"buildConfigurationList" = 3272F1BBB690DF71C98A5F04;
+			"compatibilityVersion" = "Xcode 14.0";
+			"developmentRegion" = "en";
+			"knownRegions" = ("en", "Base");
+			"mainGroup" = 0D6E4079E36703EBD37C0072;
+			"productRefGroup" = 0A3E27B8CA818264D75C8D81;
+			"projectDirPath" = "";
+			"projectRoot" = "";
+			"targets" = (A172CEDCAE47474B615C54D5, 59830EBC3A4184110566BF1A);
+		};
+	};
+	"rootObject" = 244210E48437B6556980A702;
+}

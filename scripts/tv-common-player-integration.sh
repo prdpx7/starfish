@@ -36,10 +36,10 @@ port="$(python3 -c "from pathlib import Path; print(int(Path('$folder/port').rea
 "$adb" -s "$serial" install -r apps/tv/build/outputs/apk/debug/tv-debug.apk
 "$adb" -s "$serial" install -r apps/tv/build/outputs/apk/androidTest/debug/tv-debug-androidTest.apk
 "$adb" -s "$serial" shell am instrument -w -r -e fixturePort "$port" \
-    -e class dev.elanor.tv.CommonPlayerIntegrationTest \
-    dev.elanor.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$folder/instrumentation.log"
+    -e class dev.starfish.tv.CommonPlayerIntegrationTest \
+    dev.starfish.tv.test/androidx.test.runner.AndroidJUnitRunner | tee "$folder/instrumentation.log"
 # Pull only this fixture's named output, even if an assertion failed, for honest visual diagnostics.
-"$adb" -s "$serial" pull /sdcard/Android/data/dev.elanor.tv/files/tv-common-player "$folder/"
+"$adb" -s "$serial" pull /sdcard/Android/data/dev.starfish.tv/files/tv-common-player "$folder/"
 python3 - "$port" <<'PY'
 import json, sys, urllib.request
 from pathlib import Path

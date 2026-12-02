@@ -37,8 +37,8 @@ http
           path,
         );
       const live = /^\/artifacts\/emulator\/(subtitles-final-clean|subtitles-final-picker|subtitles-final-off-checked|subtitles-missing-documentary)\.png$/.test(path);
-      const apk = path === "/downloads/elanor-tv-debug.apk";
-      if (apk) path = "/artifacts/downloads/elanor-tv-debug.apk";
+      const apk = path === "/downloads/starfish-tv-debug.apk";
+      if (apk) path = "/artifacts/downloads/starfish-tv-debug.apk";
       if (
         !review &&
         !native &&
@@ -66,6 +66,6 @@ http
     process.env.HOST || "127.0.0.1",
     () =>
       console.log(
-        "Elanor mock: http://localhost:" + (process.env.PORT || 4173),
+        "Starfish mock: http://localhost:" + (process.env.PORT || 4173),
       ),
   );

@@ -12,7 +12,7 @@ This is an emulator review, not a physical-TV or release sign-off. No Sony opera
 | 2560×1440, 320 dpi | Home, library title detail, Discover, Requests | — |
 | 3840×2160, 320 dpi and 640 dpi | Discover at both densities; 640 dpi keeps ten-foot-sized controls | — |
 
-Captures: `artifacts/sony-elanor/ramayana-acceptance/screen-audit-1080p/`, `screen-audit-720p/`, `screen-audit-narrow/`, `screen-audit-1440p/`, `screen-audit-4k-discover.png`, `screen-audit-4k-scaled-discover.png`. Player and state fixtures: `artifacts/native/` and `artifacts/player-integration/`. Synthetic transfer percentages/audio tracks in fixtures are **not** live Ramayana evidence.
+Captures: `artifacts/sony-starfish/ramayana-acceptance/screen-audit-1080p/`, `screen-audit-720p/`, `screen-audit-narrow/`, `screen-audit-1440p/`, `screen-audit-4k-discover.png`, `screen-audit-4k-scaled-discover.png`. Player and state fixtures: `artifacts/native/` and `artifacts/player-integration/`. Synthetic transfer percentages/audio tracks in fixtures are **not** live Ramayana evidence.
 
 ## Issues found and changes
 

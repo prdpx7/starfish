@@ -10,16 +10,16 @@ import xml.etree.ElementTree as ET
 
 ROOT=Path(__file__).resolve().parents[1]
 ADB=[str(Path.home()/'Android/Sdk/platform-tools/adb'),'-s','emulator-5554']
-PACKAGE='dev.elanor.tv.benchmark'
+PACKAGE='dev.starfish.tv.benchmark'
 OUT=ROOT/'artifacts/proxy-avd'
 OUT.mkdir(parents=True,exist_ok=True)
 def adb(*args,binary=False):return subprocess.check_output(ADB+list(args),text=not binary,timeout=35)
 def ui():
-    adb('shell','uiautomator','dump','/sdcard/elanor-proxy-check.xml')
-    return ET.fromstring(adb('shell','cat','/sdcard/elanor-proxy-check.xml'))
+    adb('shell','uiautomator','dump','/sdcard/starfish-proxy-check.xml')
+    return ET.fromstring(adb('shell','cat','/sdcard/starfish-proxy-check.xml'))
 def focused(root):return [n for n in root.iter('node') if n.get('focused')=='true']
 assert adb('shell','getprop','ro.boot.qemu.avd_name').strip()=='finesse-tv'
-connection=(Path.home()/'.local/share/elanor-proxy-pi/connection-url').read_text().strip()
+connection=(Path.home()/'.local/share/starfish-proxy-pi/connection-url').read_text().strip()
 opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
 with opener.open(connection,timeout=10) as r:metadata=json.load(r)
 origin=connection.split('/connect/')[0]
@@ -28,7 +28,7 @@ with opener.open(urllib.request.Request(origin+'/jellyfin/Items?UserId='+metadat
     names={item['Name'] for item in json.load(r)['Items']}
 adb('install','-r',str(ROOT/'apps/tv/build/outputs/apk/benchmark/tv-benchmark.apk'))
 assert 'Success' in adb('shell','pm','clear',PACKAGE)
-adb('shell','am','start','-W','-n',PACKAGE+'/dev.elanor.tv.MainActivity')
+adb('shell','am','start','-W','-n',PACKAGE+'/dev.starfish.tv.MainActivity')
 try:
     root=ui()
     fields=[n for n in root.iter('node') if n.get('class')=='android.widget.EditText' and n.get('package')==PACKAGE]
@@ -53,4 +53,4 @@ try:
 finally:
     adb('shell','am','force-stop',PACKAGE)
     adb('shell','pm','clear',PACKAGE)
-    adb('shell','rm','-f','/sdcard/elanor-proxy-check.xml')
+    adb('shell','rm','-f','/sdcard/starfish-proxy-check.xml')

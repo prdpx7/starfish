@@ -23,10 +23,10 @@ from pathlib import Path
 import re,sys
 folder=Path(sys.argv[1])
 badging=(folder/'apk-badging.log').read_text()
-assert badging.startswith("package: name='dev.elanor.core.test'")
+assert badging.startswith("package: name='dev.starfish.core.test'")
 assert "targetSdkVersion:'35'" in badging
 manifest=(folder/'manifest.log').read_text()
-assert re.search(r'android:targetPackage[^\n]*="dev\.elanor\.core\.test"',manifest)
+assert re.search(r'android:targetPackage[^\n]*="dev\.starfish\.core\.test"',manifest)
 assert 'sharedUserId' not in manifest
 print('Verified self-targeted test package, no shared UID; never targets a viewer APK.')
 PY
@@ -35,11 +35,11 @@ for pair in "${TV_SERIAL:-emulator-5554}:tv" "${PHONE_SERIAL:-emulator-5556}:pho
     serial="${pair%%:*}"
     label="${pair#*:}"
     mkdir -p "$folder/$label"
-    "$adb" -s "$serial" shell pm list packages -U dev.elanor > "$folder/$label/packages-before.log"
+    "$adb" -s "$serial" shell pm list packages -U dev.starfish > "$folder/$label/packages-before.log"
     timeout 120 "$adb" -s "$serial" install -r "$apk" > "$folder/$label/install.log"
-    "$adb" -s "$serial" shell pm list packages -U dev.elanor > "$folder/$label/packages-after.log"
+    "$adb" -s "$serial" shell pm list packages -U dev.starfish > "$folder/$label/packages-after.log"
     "$adb" -s "$serial" shell am instrument -w -r -e disableAnalytics true \
-        -e class dev.elanor.platform.SessionStoreIntegrationTest \
-        dev.elanor.core.test/androidx.test.runner.AndroidJUnitRunner | tee "$folder/$label/instrumentation.log"
+        -e class dev.starfish.platform.SessionStoreIntegrationTest \
+        dev.starfish.core.test/androidx.test.runner.AndroidJUnitRunner | tee "$folder/$label/instrumentation.log"
     grep -q 'OK (7 tests)' "$folder/$label/instrumentation.log"
 done

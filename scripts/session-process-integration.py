@@ -16,16 +16,16 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = "dev.elanor.core.test"
+PACKAGE = "dev.starfish.core.test"
 RUNNER = PACKAGE + "/androidx.test.runner.AndroidJUnitRunner"
-TEST = "dev.elanor.platform.SessionProcessIntegrationTest"
+TEST = "dev.starfish.platform.SessionProcessIntegrationTest"
 APK = ROOT / "shared/build/outputs/apk/androidTest/debug/shared-debug-androidTest.apk"
 
 
 def parse_checkpoint(text, stage, run, uid):
     # A fresh per-command log, not a prior receipt/OK line, is the protocol input.
     fields = dict(re.findall(r"^INSTRUMENTATION_STATUS: ([a-z_][a-z_0-9]*)=([^\r\n]*)", text, re.M))
-    if fields.get("elanor_checkpoint") != stage or fields.get("fixture_run") != run:
+    if fields.get("starfish_checkpoint") != stage or fields.get("fixture_run") != run:
         raise RuntimeError("Checkpoint phase/run mismatch")
     try:
         pid, reported_uid = int(fields["fixture_pid"]), int(fields["fixture_uid"])
@@ -73,9 +73,9 @@ def main():
         for serial, _, label in devices:
             target = folder / label
             target.mkdir()
-            uid_listing = subprocess.check_output([adb, "-s", serial, "shell", "pm", "list", "packages", "-U", "dev.elanor"], text=True)
+            uid_listing = subprocess.check_output([adb, "-s", serial, "shell", "pm", "list", "packages", "-U", "dev.starfish"], text=True)
             (target / "packages.log").write_text(uid_listing)
-            match = re.search(r"^package:dev\.elanor\.core\.test uid:(\d+)\s*$", uid_listing, re.M)
+            match = re.search(r"^package:dev\.starfish\.core\.test uid:(\d+)\s*$", uid_listing, re.M)
             if not match:
                 raise RuntimeError("Separate installed fixture UID not found")
             uid = int(match[1])

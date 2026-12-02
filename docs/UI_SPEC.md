@@ -1,12 +1,12 @@
-# Elanor UI specification
+# Starfish UI specification
 
-Current setup direction (2026-11-10): direct existing-server connections, no Elanor backend proxy. A native mobile companion should enable secure QR TV setup; this pairing UI is still planned, not shipped. Current new sign-in is direct Jellyfin plus optional Seerr. See [connection architecture](CLIENT_ARCHITECTURE.md).
+Current setup direction (2026-11-10): direct existing-server connections, no Starfish backend proxy. A native mobile companion should enable secure QR TV setup; this pairing UI is still planned, not shipped. Current new sign-in is direct Jellyfin plus optional Seerr. See [connection architecture](CLIENT_ARCHITECTURE.md).
 
 Canonical visual and component requirements. Screen IDs are `Sxx`; component IDs are `Cxx`. Behavior references use `Fxx` in [flows and states](FLOWS_AND_STATES.md). These IDs let any agent describe precisely what it changes.
 
 ## 1. Overall composition
 
-Elanor should feel like a polished streaming app. Use a dark cinema canvas, immersive photographic artwork, clear title typography, quiet metadata and confident white primary actions. Vivid cinema yellow is the brand and watch-progress accent, inspired by IMDb's confident use of yellow rather than its logo or layout. Transfer progress is neutral: a full meter is not playback readiness. Green means confirmed readiness/success; amber means an issue or a wait requiring attention, always paired with explicit status text. A normal viewing screen should remain calm even when one request has failed.
+Starfish should feel like a polished streaming app. Use a dark cinema canvas, immersive photographic artwork, clear title typography, quiet metadata and confident white primary actions. Vivid cinema yellow is the brand and watch-progress accent, inspired by IMDb's confident use of yellow rather than its logo or layout. Transfer progress is neutral: a full meter is not playback readiness. Green means confirmed readiness/success; amber means an issue or a wait requiring attention, always paired with explicit status text. A normal viewing screen should remain calm even when one request has failed.
 
 The hierarchy on Home is: navigation → featured title and viewing action → Continue watching → compact request update when relevant → discovery rows → saved/ready content. On Requests it is: page purpose → status summary/filter → title card → current status → next action. In a request journey it is: title → plain-language status and recovery → service checkpoints → evidence/history → secondary controls.
 
@@ -18,26 +18,27 @@ These are target values, not a claim that the current CSS is fully tokenized. Ne
 
 | Token | Target | Use |
 |---|---|---|
-| `color.canvas` | `#161616` | Neutral charcoal page background and artwork fade |
-| `color.surface` | `#1D1D1D` | Request cards and secondary containers |
-| `color.surfaceRaised` | `#242424` | Menus, selected surfaces |
-| `color.text` | `#F5F5F1` | Titles and primary text |
-| `color.textSecondary` | `#B8B8B8` | Supporting prose and metadata |
-| `color.textMuted` | `#999999` | Nonessential secondary metadata on opaque dark surfaces |
-| `color.brand` | `#F5C518` | Elanor wordmark and restrained accents; no boxed IMDb logo |
-| `color.progress` | `#F5C518` | Watch progress and custom seek bars, with readable labels |
-| `color.transferProgress` | `#DDDDDD` | Neutral transfer meter; status text determines readiness |
-| `color.primaryFill` | `#F1F1EF` | Primary buttons |
-| `color.primaryText` | `#151515` | Primary button text |
-| `color.success` | `#91C7AA` | Confirmed checkpoints/ready state |
+| `color.canvas` | `#0B0B0D` | Near-black page background and artwork fade |
+| `color.surface` | `#1C1C1F` | Grouped rows, request rows and secondary containers |
+| `color.surfaceRaised` | `#2A2A2E` | Avatars, artwork placeholders, selected surfaces |
+| `color.glass` | white at 16% (selected 24%) | Unfocused TV controls and panels over artwork |
+| `color.text` | `#F5F5F7` | Titles and primary text |
+| `color.textSecondary` | `#A1A1A6` | Supporting prose and metadata (7.4:1 on canvas) |
+| `color.textMuted` | `#98989D` | Nonessential metadata on opaque dark surfaces (4.6:1 on raised surfaces) |
+| `color.brand` | `#FF8A50` (logo gradient `#FFC24B` → `#FF8A50` → `#FF5E62`) | Starfish mark and restrained accents; the wordmark text stays white |
+| `color.progress` | `#FF8A50` | Watch progress and custom seek bars, with readable labels |
+| `color.transferProgress` | `#F5F5F7` | Neutral transfer meter; status text determines readiness |
+| `color.primaryFill` | `#F5F5F7` | Primary buttons |
+| `color.primaryText` | `#111113` | Primary button text and text on focused controls |
+| `color.success` | `#9BE2B5` | Confirmed checkpoints/ready state |
 | `color.warning` | `#E6B67C` | Attention state and recovery explanation |
 | `color.error` | `#F2A3A3` | Blocking failure; pair with icon/text |
 | `color.border` | white at 10–15% | Quiet dividers; stronger for controls |
-| `color.focus` | `#F5F5F1` | Keyboard/remote focus outline |
+| `color.focus` | `#FFFFFF` | TV: focused control fills white with dark text. Browser/phone: keyboard focus outline |
 | `space` | 4, 8, 12, 16, 20, 24, 32, 40, 48, 64 | Spacing scale |
 | `radius.control` | 4–6px on browser/phone; pill shape for TV browsing actions | TV secondary actions remain unboxed until focused; player icon controls use circles, not rectangular tiles |
-| `radius.card` | 6–8px | Posters and request cards |
-| `radius.dialog` | 10–12px | Dialog corners |
+| `radius.card` | 12px on TV (6–8px browser/phone) | Posters, rows and request cards |
+| `radius.dialog` | 18px TV panels (10–12px browser/phone) | Panel and dialog corners |
 | `motion.feedback` | 120–180ms | Hover/pressed/focus feedback |
 | `motion.transition` | 180–250ms | Sheet/overlay and simple state transitions |
 
@@ -87,7 +88,7 @@ No autoplaying trailers by default. Poster emphasis may scale artwork approximat
 - Build a dedicated 10-foot interaction model, not a resized phone screen. Validate at 1280×720 and 1920×1080 with an actual remote when native code exists.
 - Maintain approximately 5% safe margins for essential UI, including focus outlines. Allow artwork to bleed behind those margins.
 - Use large text, fewer visible cards per row and predictable D-pad navigation. Focus must be visible before the viewer presses any direction.
-- White 3–4px focus outline, 4–6px offset, rounded to the focused control. Do not outline the whole header, an entire scroll container or a 100px-tall navigation slot.
+- Android TV focus follows tvOS: the focused control turns solid white with dark text, lifts (cards 1.08, buttons 1.06, rows 1.02) and casts a soft shadow. No outlines. Unfocused controls are translucent glass so artwork shows through. Rows bleed past the page gutter so a lifted first card is never clipped, and focusing a card also reveals its caption. Browser/phone keep a white 3–4px outline. Do not highlight a whole header, scroll container or navigation slot.
 - Left/right moves across a row; up/down moves to the nearest sensible item in adjacent rows. Restore the last focused item in a visited row. Do not jump diagonally to unrelated controls just because their center is slightly closer.
 - OK/Enter activates. Back/Escape dismisses the topmost overlay, then goes to the prior screen, then Home. Native system exit behavior follows platform conventions.
 - Summary/disclosure controls, language menus and episode selectors must all be focusable. A touch-only bottom sheet is not acceptable on TV.
@@ -98,7 +99,7 @@ No autoplaying trailers by default. Poster emphasis may scale artwork approximat
 | ID / component | Appearance and information | Interaction and states |
 |---|---|---|
 | C01 App shell | Cinema canvas; shared navigation; content safe areas | Holds current profile, screen context and Back stack; never resets unrelated state on an update |
-| C02 Wordmark | Red Elanor wordmark; no Netflix logo | Returns to Home; accessible name “Elanor home” |
+| C02 Wordmark | Red Starfish wordmark; no Netflix logo | Returns to Home; accessible name “Starfish home” |
 | C03 Primary navigation | Home, Discover, My List, Requests; active item visually distinct | Touch/keyboard/remote operable; active state exposed semantically; no unread badge without evidence |
 | C04 Profile/settings action | Small avatar with clear focus/hit area | Opens S08; production identifies current authorized profile |
 | C05 Search action | Standard magnifying-glass icon | Opens/focuses S02 search; does not discard a previous query unnecessarily |
@@ -133,7 +134,7 @@ No autoplaying trailers by default. Poster emphasis may scale artwork approximat
 | C34 Recovery action | Cause-specific label: Search again, Resume, Retry import, Check again | Authorization, busy/acknowledged/error states; submit command then wait for observation; never auto-declare recovery |
 | C35 Preview scenario controls | Disclosed “Try a different outcome”, visibly sample-only | Deterministic fixture transitions; never call real services; absent/disabled in production mode |
 | C36 Player surface | Media fills viewport with restrained overlay controls | Loading, playing, paused, seeking, buffering, track change, ended, error; simulation clearly labeled until real playback exists |
-| C37 Transport/seek controls | Circular icon controls with aligned labels: Rewind, Pause/Resume, Forward; elapsed/total seek rail, Audio, Subtitles, on-demand Details/More and Back to title | OK/direction reveals hidden controls without also activating; initial focus on Pause/Resume. Left/Right on the seek bar seeks 10 seconds, clamped to known duration, without changing paused intent. Dedicated media keys also work. Disabled seeking explains why. Reports use actual player time. |
+| C37 Transport/seek controls | Thin bottom strip only: title, seek rail, Play/Pause, elapsed · remaining, and capsules for Audio (current language), Subtitles (current choice) and More | Reveal press never activates a control. Initial focus on the seek rail: Left/Right seek 10 seconds, OK pauses or resumes. Media keys also work. Audio, Subtitles, Chapters and Playback info open a small corner panel over live video: no scrim, no dimming, no pause, no OK/Cancel. A choice applies at once and closes the panel; Back closes it and returns focus to its opener. Disabled seeking explains why. |
 | C38 Track picker | Available audio/subtitle tracks, language, forced/SDH labels where known | Distinguish preference from actual track; include subtitle Off; unavailable language explains fallback. Native external text comes from Jellyfin's selected source and delivery URL, not a separate subtitle service; advanced forced-track presentation/global preference editing remain outstanding. |
 | C39 Next-episode prompt | Next episode title/countdown with Play/Cancel | Only for authorized available next episode; honor autoplay; missing next episode opens request path |
 | C40 Settings row | Label, brief consequence, current value/control | Persist per user; accessible switch/select; report save failure without losing the previous value |
@@ -184,9 +185,9 @@ Never mark a step complete without evidence. When evidence is stale, preserve la
 
 ### S07 Player
 
-Use C36–C39. Content dominates; controls are readable and disappear only during active playback when appropriate. Pause/buffering/error keeps relevant controls visible. Back first dismisses a track/settings overlay, then exits playback and saves final position. Respect OS interruptions, orientation, screen lock, audio focus and TV media buttons. Show a recoverable playback error with Retry/Back when negotiation or decoding fails; do not loop restarts indefinitely.
+Use C36–C39. The picture is never covered or dimmed by Starfish's own controls (user decision, 2026-12-02): menus are small corner panels and the only shading is a light gradient behind the bottom strip. Content dominates; controls are readable and disappear only during active playback when appropriate. Pause/buffering/error keeps relevant controls visible. Back first dismisses a track/settings overlay, then exits playback and saves final position. Respect OS interruptions, orientation, screen lock, audio focus and TV media buttons. Show a recoverable playback error with Retry/Back when negotiation or decoding fails; do not loop restarts indefinitely.
 
-Player and completion headings identify the actual episode, not only its series: include known series name, season/episode (including combined episode range) and episode name without inventing missing metadata or repeating names. Native clients consume common `MediaItem.playbackTitle`; ordinary browse `title` stays series-level. TV player/Finished headings allow two lines rather than hiding the episode name behind a forced single-line ellipsis. Compact-height TV layouts reduce vertical padding/row gaps, not type size, so identity and next-episode controls remain inside the safe area. TV controls show playback state and current audio/subtitle summaries; real playback method and full notices are available in Playback details. Android TV Details offers a separate Measurements action, never a persistent dashboard: a bounded current-session snapshot with explicit unknowns and metric limitations, scrollable using D-pad with a fixed heading and fully visible pill close action. Opening/closing measurements preserves paused intent and position; dismissal restores the transport opener only after native window focus returns. No performance or hardware/HDR certification may be inferred from a decoder name. Keep the decoded paused frame visible behind restrained edge scrims; do not substitute title artwork. TV transport uses equal-width hit targets, identical circular icon wells and a shared label baseline. Only Play/Pause is persistently filled; focus fills/rings the selected icon, not its whole label tile. Time readouts occupy opposite ends of the timeline, while track summaries stay with the heading. Focused seeking thickens the rail and enlarges/highlights its thumb rather than drawing a rectangular box around it. TV primary browse/detail actions are pills; secondary actions are unboxed until focused, with matching label metrics. Menu row text aligns with its dialog heading. Unpositioned captions move above visible controls and return to the video edge when controls hide, preserving OS caption styling where enabled. Chapters appear under More only when valid server metadata and a seekable known duration exist; chapter seeks preserve paused intent and dismiss back to the opener. Missing chapters leave Details directly available, not an empty menu. Active playback may hide controls after five seconds without input; paused, buffering, focused seeking and open track dialogs keep them available. Up reaches the seek bar; Down returns to transport. Track-dialog Back restores its opener, then Back hides transport, then exits playback. Native Media3 owns local seeking/play/pause; Jellyfin negotiation and Start/Progress/Stop APIs carry the resulting actual state. Do not confuse remote-control APIs for other Jellyfin sessions with seeking this local player.
+Player and completion headings identify the actual episode, not only its series: include known series name, season/episode (including combined episode range) and episode name without inventing missing metadata or repeating names. Native clients consume common `MediaItem.playbackTitle`; ordinary browse `title` stays series-level. TV player/Finished headings allow two lines rather than hiding the episode name behind a forced single-line ellipsis. Compact-height TV layouts reduce vertical padding/row gaps, not type size, so identity and next-episode controls remain inside the safe area. TV controls show playback state and current audio/subtitle summaries; real playback method and full notices are available in Playback details. Android TV Details offers a separate Measurements action, never a persistent dashboard: a bounded current-session snapshot with explicit unknowns and metric limitations, scrollable using D-pad inside the corner panel, closed with Back. Opening/closing measurements preserves paused intent and position; closing restores the opener. No performance or hardware/HDR certification may be inferred from a decoder name. Keep the decoded paused frame visible behind restrained edge scrims; do not substitute title artwork. TV transport uses small capsule controls that fill white on focus; the current audio and subtitle choice is the capsule label. Time readouts occupy opposite ends of the timeline, while track summaries stay with the heading. Focused seeking thickens the rail and enlarges/highlights its thumb rather than drawing a rectangular box around it. TV primary browse/detail actions are pills; secondary actions are unboxed until focused, with matching label metrics. Panel row text aligns with its panel heading. Unpositioned captions move above visible controls and return to the video edge when controls hide, preserving OS caption styling where enabled. Chapters appear under More only when valid server metadata and a seekable known duration exist; chapter seeks preserve paused intent and dismiss back to the opener. Missing chapters leave Details directly available, not an empty menu. Active playback may hide controls after five seconds without input; paused, buffering, focused seeking and open panels keep them available. Up reaches the seek bar; Down returns to transport. Panel Back restores its opener, then Back hides transport, then exits playback. Native Media3 owns local seeking/play/pause; Jellyfin negotiation and Start/Progress/Stop APIs carry the resulting actual state. Do not confuse remote-control APIs for other Jellyfin sessions with seeking this local player.
 
 Mock player must say “Playback preview · no video connected.” Real player must not show fake animation as actual video or report progress while paused/buffering. Plan native controls and codec support before implementing styling around a real player.
 
@@ -196,7 +197,7 @@ Use C40/C04. Personal options: subtitle preference, audio preference, autoplay, 
 
 ### S09 Owner setup and diagnostics — planned
 
-Use C43. One guided connection sequence, then health checks inside Elanor. Validate server reachability, authentication, version support, user mapping, request permissions and storage/path compatibility. Show which service failed and its consequence. No blanket “connected” label when only one endpoint responded. User-supplied service credentials stay encrypted and profile-scoped in platform secure storage, never plaintext SQLite or diagnostics; no credentials are embedded in the APK. Read-only diagnostics precede service mutations. Current alpha connection forms do not satisfy the planned phone-assisted pairing requirement.
+Use C43. One guided connection sequence, then health checks inside Starfish. Validate server reachability, authentication, version support, user mapping, request permissions and storage/path compatibility. Show which service failed and its consequence. No blanket “connected” label when only one endpoint responded. User-supplied service credentials stay encrypted and profile-scoped in platform secure storage, never plaintext SQLite or diagnostics; no credentials are embedded in the APK. Read-only diagnostics precede service mutations. Current alpha connection forms do not satisfy the planned phone-assisted pairing requirement.
 
 #### Protected-connection recovery — F01 / C08, C20, C42
 
@@ -204,7 +205,7 @@ A protected-storage failure replaces the credential form with a bounded explanat
 
 ### S10 TV pairing — planned
 
-Use C44. Large code/QR with expiration, clear phone instructions and Cancel. Successful pairing enters the correct authorized profile and returns to the original viewing intent. Expiration offers a new code. Use the authenticated local device-to-device design in [connection architecture](CLIENT_ARCHITECTURE.md); do not require a hosted Elanor pairing URL or put service secrets in a QR. Never bake in the current Pi LAN address as a universal pairing address.
+Use C44. Large code/QR with expiration, clear phone instructions and Cancel. Successful pairing enters the correct authorized profile and returns to the original viewing intent. Expiration offers a new code. Use the authenticated local device-to-device design in [connection architecture](CLIENT_ARCHITECTURE.md); do not require a hosted Starfish pairing URL or put service secrets in a QR. Never bake in the current Pi LAN address as a universal pairing address.
 
 ### S11 Notifications/inbox — planned
 

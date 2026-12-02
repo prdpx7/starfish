@@ -1,12 +1,12 @@
-# Elanor
+# Starfish
 
-Named for Tolkien’s golden flower: a warm, personal home for stories. The product, native app identities and shared framework now use Elanor. See [identity and rename boundaries](docs/BRANDING.md) before updating existing installations.
+Named for Tolkien’s golden flower: a warm, personal home for stories. The product, native app identities and shared framework now use Starfish. See [identity and rename boundaries](docs/BRANDING.md) before updating existing installations.
 
 A single home for discovering, requesting and watching your own media. Intended clients: Android, iOS and Android TV. Backend: the existing Jellyfin / Jellyseerr or Seerr / Prowlarr / Radarr / Sonarr / qBittorrent / Bazarr stack on your Pi and internal NVMe.
 
 ## Android TV alpha
 
-The first native app is Kotlin Multiplatform + Compose for TV + Media3. Elanor is the client; the existing Pi services are the backend. Use bounded local SQLite state, not another Elanor server. See [client-only architecture and migration boundaries](docs/CLIENT_ARCHITECTURE.md) and [implementation status and build/install instructions](docs/IMPLEMENTATION_STATUS.md). The APK is a development build; hardware playback/performance validation remains required.
+The first native app is Kotlin Multiplatform + Compose for TV + Media3. Starfish is the client; the existing Pi services are the backend. Use bounded local SQLite state, not another Starfish server. See [client-only architecture and migration boundaries](docs/CLIENT_ARCHITECTURE.md) and [implementation status and build/install instructions](docs/IMPLEMENTATION_STATUS.md). The APK is a development build; hardware playback/performance validation remains required.
 
 ## Try the mock
 

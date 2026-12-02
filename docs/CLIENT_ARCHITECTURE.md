@@ -1,15 +1,15 @@
 # Direct clients and phone-assisted TV setup
 
-**Latest user decision, 2026-11-10:** use the existing Jellyfin, Seerr, Prowlarr, Radarr and qBittorrent servers directly. Do not build or require a Elanor backend proxy. Build and validate on this PC and the Android TV emulator first. A companion mobile app should make TV setup quick, with scanning instead of remote typing.
+**Latest user decision, 2026-11-10:** use the existing Jellyfin, Seerr, Prowlarr, Radarr and qBittorrent servers directly. Do not build or require a Starfish backend proxy. Build and validate on this PC and the Android TV emulator first. A companion mobile app should make TV setup quick, with scanning instead of remote typing.
 
-This supersedes the optional-proxy decision of 2026-11-06. Keep the project name **Elanor**, Kotlin clients, Media3 and client-local SQLite. Phone-assisted setup is the next client capability, not permission to introduce another permanently deployed service.
+This supersedes the optional-proxy decision of 2026-11-06. Keep the project name **Starfish**, Kotlin clients, Media3 and client-local SQLite. Phone-assisted setup is the next client capability, not permission to introduce another permanently deployed service.
 
 ## What exists versus what is proposed
 
 - **Built:** native Android TV alpha, direct shared Kotlin API clients, encrypted profile-scoped connection storage and bounded local SQLite metadata cache. New sign-in uses direct Jellyfin plus optional Seerr. Radarr/Prowlarr/qBittorrent can be configured in Settings.
 - **Not built:** native Android phone/iOS app, device discovery, QR pairing, secure connection transfer, pairing revocation UI or automatic preference synchronization. A browser phone preview is not the companion app.
 - **Legacy only:** `services/proxy/`, its enrollment helpers and saved proxy-session compatibility. No new proxy enrollment is advertised by the TV UI. Previously saved proxy sessions are not silently converted, discarded or claimed to be direct. Settings identifies them and explains sign-out/direct reconnection. No server/container is stopped or removed without a separate explicit deployment action.
-- The earlier Node experiment in `services/elanor/` is also historical; do not revive it.
+- The earlier Node experiment in `services/starfish/` is also historical; do not revive it.
 
 See [feature ledger](FEATURE_LEDGER.md), [implementation status](IMPLEMENTATION_STATUS.md) and [handoff](HANDOFF.md) for implementation and validation boundaries.
 
@@ -23,7 +23,7 @@ See [feature ledger](FEATURE_LEDGER.md), [implementation status](IMPLEMENTATION_
 | Movie selection, queue, history and import | Radarr |
 | Configured indexer access | Prowlarr |
 | Exact-hash transfer bytes and state | qBittorrent |
-| Unified presentation, correlation, focus/navigation and local cache | Each Elanor client |
+| Unified presentation, correlation, focus/navigation and local cache | Each Starfish client |
 
 Do not submit the same request separately to Seerr, Radarr and the downloader. Owner API keys do not grant a viewer permission to bypass Seerr. Optional tracking-service failure must not block ordinary Jellyfin playback. Missing observations remain unknown; 100% downloaded is not Ready.
 
@@ -35,7 +35,7 @@ Each installation keeps its own SQLite database. Do **not** share a SQLite file 
 
 - Metadata cache and observed request evidence are disposable, scoped by service origin and profile, with original freshness times. Devices fetch authoritative observations independently.
 - Credentials are in each platform's secure storage, **not** SQLite, screenshots, diagnostic logs, exported files or QR codes.
-- Watch progress and library favorites use Jellyfin's existing APIs. Concurrent/offline progress conflict handling is not yet solved by Elanor; an unacknowledged report is not a successful sync.
+- Watch progress and library favorites use Jellyfin's existing APIs. Concurrent/offline progress conflict handling is not yet solved by Starfish; an unacknowledged report is not a successful sync.
 - Autoplay, language preferences, cross-catalog bookmarks and app-only history do not magically synchronize. Define explicit export/pairing scope or use a verified existing backend capability before claiming they do. Current autoplay is local per profile.
 - Clearing the cache on one device does not sign out the other or delete backend state. The phone must not become necessary for TV playback after pairing.
 
@@ -45,9 +45,9 @@ Each installation keeps its own SQLite database. Do **not** share a SQLite file 
 
 ## Intended phone-to-TV journey — design, not shipped
 
-1. Configure and verify existing services in the Elanor mobile app using the phone keyboard. Jellyfin-only viewing works without owner-service setup.
+1. Configure and verify existing services in the Starfish mobile app using the phone keyboard. Jellyfin-only viewing works without owner-service setup.
 2. TV offers **Set up with phone** and a quiet **Use remote instead** fallback. Discovery may reduce address entry, but manual connection remains available on networks that block discovery.
-3. TV creates a short-lived pairing transaction and displays a QR and expiry. Phone scans it while reachable on the same local network. No Elanor account, cloud relay or permanent Pi component is required.
+3. TV creates a short-lived pairing transaction and displays a QR and expiry. Phone scans it while reachable on the same local network. No Starfish account, cloud relay or permanent Pi component is required.
 4. Phone shows the target TV, viewer and exact selected services; TV asks for approval. Owner-only credentials are an explicit separate transfer, never default sharing with every viewer.
 5. Transfer only a small versioned configuration envelope over an authenticated encrypted device-to-device channel. TV validates every address, authenticates directly, verifies Jellyfin/Seerr identity and checks optional services independently.
 6. Save accepted connections atomically to TV secure storage, invalidate only affected cache scopes and enter the authorized library. A failed/expired/cancelled transaction must preserve the previous working profile. Do not show a blanket Connected state after only one endpoint succeeds.
