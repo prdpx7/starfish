@@ -42,26 +42,29 @@ Starfish is not on the Play Store yet. Install the APK yourself using one of the
 1. On the TV, install **Downloader** by AFTVnews from the Play Store.
 2. Open **Settings → Device Preferences → Security & restrictions → Unknown sources** and allow **Downloader**.
    (On Google TV: **Settings → System → About**, click **Android TV OS build** 7 times to enable developer mode, then **Settings → Apps → Security & restrictions → Unknown sources**.)
-3. In Downloader, enter the APK link from the [latest release](../../releases/latest) and press **Go**.
+3. In Downloader, enter this address and press **Go**:
+   `https://github.com/prdpx7/starfish/releases/latest/download/starfish-tv.apk`
 4. When the download finishes, choose **Install**, then **Open**.
 
 ### Option B: with ADB from a computer
 
 1. On the TV, enable developer mode (click **Android TV OS build** 7 times under **Settings → System → About**), then turn on **Network debugging** (or **USB debugging**) in **Developer options**.
 2. Find the TV's IP address under **Settings → Network & Internet**.
-3. On your computer, with [platform-tools](https://developer.android.com/tools/releases/platform-tools) installed:
+3. Download `starfish-tv.apk` from the [latest release](https://github.com/prdpx7/starfish/releases/latest). On your computer, with [platform-tools](https://developer.android.com/tools/releases/platform-tools) installed:
 
    ```sh
    adb connect <tv-ip>:5555        # accept the prompt on the TV
-   adb install -r starfish-tv.apk
+   adb install -r starfish-tv.apk   # from the latest release
    ```
 
 4. Starfish appears in the TV's app row.
 
 ### First sign-in
 
+<img src="docs/images/sign-in.jpg" alt="Sign-in screen" width="640">
+
 1. Enter your Jellyfin address with the port, for example `http://192.168.1.20:8096`. Use the IP address rather than a `.local` name; many TVs can't resolve `.local` names.
-2. Enter your Jellyfin username and password.
+2. Enter your Jellyfin username and password, then choose **Connect library**.
 3. Optionally enter your Seerr address, for example `http://192.168.1.20:5055`. Starfish signs in to Seerr with the same Jellyfin account.
 4. Optional extras live in **Settings → Owner tools**. If your Seerr account is an admin, **Use Radarr from Seerr** connects Radarr with no typing.
 
@@ -72,7 +75,7 @@ Passwords and API keys are stored encrypted on the TV only.
 You need JDK 21 and the Android SDK (API 35).
 
 ```sh
-git clone https://github.com/prdpx7/finesse.git starfish && cd starfish
+git clone https://github.com/prdpx7/starfish.git && cd starfish
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 ./gradlew :apps:tv:assembleRelease
 adb install -r apps/tv/build/outputs/apk/release/tv-release.apk
@@ -87,6 +90,10 @@ The **Android TV app** is the main client. It is tested on the Android TV emulat
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Starfish is free software under the [GNU General Public License v3.0](LICENSE).
 
 ## Credits
 
