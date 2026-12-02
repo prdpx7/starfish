@@ -529,7 +529,7 @@ fun RequestJourney(state: LibraryState, model: LibraryModel, onSettings: () -> U
         "Requested" to "Seerr",
         "Sent to $manager" to manager,
         "Found a release" to "Prowlarr / $manager",
-        "Downloading to your Pi" to "qBittorrent",
+        "Downloading" to "qBittorrent",
         "Added to your library" to manager,
         "Ready in Jellyfin" to "Jellyfin",
     )
@@ -576,31 +576,7 @@ fun RequestJourney(state: LibraryState, model: LibraryModel, onSettings: () -> U
         }
         if (state.error != null)
             item { StatusLine(state.error!!, StarfishColors.Error, R.drawable.ic_attention) }
-        if (state.session?.radarr != null && request.mediaType == "movie" && !request.is4k &&
-            request.stage in setOf("requested", "acquiring") && request.transfer == null) {
-            item {
-                BrowseButton(if (state.busy) "Checking releases…" else "Inspect release matches", model::inspectReleaseOptions, enabled = !state.busy)
-            }
-            state.releaseAssessment?.takeIf { it.requestId == request.id }?.let { assessment ->
-                item {
-                    val detail = when {
-                        assessment.incomplete -> "Radarr returned more than 200 results. This check is incomplete."
-                        assessment.matching == 0 -> "No release mapped to this movie in this check. Source completeness is unknown."
-                        assessment.approved == 0 -> "Radarr mapped ${assessment.matching} releases to this movie; none met its current acquisition profile. No eligible transfer was confirmed."
-                        else -> "Radarr mapped ${assessment.matching} releases to this movie; ${assessment.approved} met its profile. No linked transfer was confirmed."
-                    }
-                    Text("$detail · Checked ${metadataTime(assessment.checkedAt)}", color = Secondary,
-                        fontSize = 16.sp, lineHeight = 23.sp)
-                }
-            }
-            state.releaseAssessmentError?.let { message ->
-                item { StatusLine(message, StarfishColors.Error, R.drawable.ic_attention) }
-            }
-        }
         if (choosing) releaseChoices(state, model, request, chosen, { chosen = it }, confirmFocus)
-        else if (state.session?.radarr != null && request.mediaType == "movie" && !request.is4k &&
-            request.stage in setOf("requested", "acquiring") && request.transfer == null)
-            item { Text("Connect Prowlarr and qBittorrent in Settings to choose another release from here.", color = Secondary, fontSize = 16.sp) }
         item { SectionTitle("Progress", Modifier.padding(top = 8.dp)) }
         items(steps.size) { index ->
             val observation = request.steps.getOrNull(index)
@@ -677,20 +653,23 @@ private fun LazyListScope.releaseChoices(
     val search = state.releaseSearch?.takeIf { it.requestId == request.id }
     item {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            BrowseButton(if (state.busy && search == null) "Searching indexers…" else if (search == null) "Find other releases" else "Search again",
+            BrowseButton(if (state.busy && search == null) "Searching…" else if (search == null) "Find other releases" else "Search again",
                 { choose(null); model.findReleases() }, enabled = !state.busy, icon = R.drawable.ic_search)
-            Text("Choose a torrent yourself when Radarr finds nothing suitable. Radarr checks the downloaded file's audio against this request's profile before importing it.",
+            Text("Radarr searches your indexers and shows its verdict on each release. You can download one it rejected; " +
+                "Radarr still checks the file’s audio before adding it to your library." +
+                if (model.canSearchWidely(state.session)) " Prowlarr results Radarr could not match are listed after Radarr’s."
+                else " To also search beyond what Radarr matches, connect Prowlarr and qBittorrent in Settings.",
                 color = Secondary, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.widthIn(max = 820.dp))
         }
     }
     state.releaseSearchError?.let { message -> item { StatusLine(message, StarfishColors.Error, R.drawable.ic_attention) } }
     if (search == null) return
     item {
-        Text(if (search.candidates.isEmpty()) "No matching torrents for “${search.query}” in this search. That does not prove none exist. · Checked ${metadataTime(search.checkedAt)}"
-            else "${search.candidates.size} matching torrents for “${search.query}” · Checked ${metadataTime(search.checkedAt)}",
+        Text(if (search.candidates.isEmpty()) "No releases for “${request.title}” in this search. That does not prove none exist. · Checked ${metadataTime(search.checkedAt)}"
+            else "${search.candidates.size} releases for “${request.title}” · Checked ${metadataTime(search.checkedAt)}",
             color = Secondary, fontSize = 15.sp, lineHeight = 22.sp)
     }
-    items(search.candidates, key = { it.guid }) { candidate ->
+    items(search.candidates, key = { "${it.fromRadarr}:${it.indexerId}:${it.guid}" }) { candidate ->
         val claims = titleLanguageClaims(candidate.title)
         val facts = listOfNotNull(
             candidate.size?.takeIf { it > 0 }?.let(::transferBytes),
@@ -698,6 +677,11 @@ private fun LazyListScope.releaseChoices(
             candidate.indexer.takeIf { it.isNotBlank() },
             if (claims.isEmpty()) "Title lists no audio languages" else "Title lists ${claims.joinToString(" + ")} · unverified",
         ).joinToString(" · ")
+        val verdict = when {
+            !candidate.fromRadarr -> "Found by Prowlarr · Radarr could not match it"
+            candidate.approved -> "Radarr: meets your profile"
+            else -> "Radarr: ${candidate.rejection ?: "does not meet your profile"}"
+        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             androidx.tv.material3.Surface(onClick = { choose(candidate) }, modifier = Modifier.fillMaxWidth().widthIn(max = 900.dp),
                 shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
@@ -707,11 +691,14 @@ private fun LazyListScope.releaseChoices(
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(candidate.title, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(facts, fontSize = 14.sp, lineHeight = 20.sp, color = androidx.tv.material3.LocalContentColor.current.copy(alpha = .65f))
+                    Text(verdict, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
+                        color = androidx.tv.material3.LocalContentColor.current.copy(alpha = if (candidate.approved) .9f else .7f))
                 }
             }
             if (chosen == candidate) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    BrowseButton(if (state.busy) "Sending…" else "Download this release", { model.chooseRelease(candidate) },
+                    BrowseButton(if (state.busy) "Sending…" else if (candidate.fromRadarr && !candidate.approved) "Download anyway"
+                        else "Download this release", { model.chooseRelease(candidate) },
                         Modifier.focusRequester(confirmFocus), enabled = !state.busy, primary = true, icon = R.drawable.ic_download)
                     BrowseButton("Cancel", { choose(null) })
                 }

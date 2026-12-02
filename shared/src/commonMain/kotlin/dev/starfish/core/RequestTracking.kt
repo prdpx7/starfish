@@ -83,10 +83,8 @@ class RequestTracking(private val backends: BackendClients) {
         }
         if (previous?.transfer?.hash?.equals(hash, true) == false)
             result = result.copy(percent = null, transfer = null, progressStale = false)
-        val downloader = s.downloader ?: run {
-            steps[3] = JourneyStep("download", "not_configured", "Radarr linked a download. Connect qBittorrent in Settings to see its progress.", now)
-            return finish()
-        }
+        val downloader = s.downloader ?: return queueProgress(record, hash, movie, result, steps, now)
+            .let { (next, nextSteps) -> result = next; steps.clear(); steps.addAll(nextSteps); finish() }
         val torrent = try { backends.torrent(s, downloader, hash) } catch (e: Exception) {
             if (e is CancellationException) throw e
             steps[3] = JourneyStep("download", "unavailable", "qBittorrent could not be checked. Last confirmed progress is retained.")
@@ -131,6 +129,48 @@ class RequestTracking(private val backends: BackendClients) {
             steps[4] = JourneyStep("import", "unavailable", reason.ifBlank { "Radarr reports ${record.trackedDownloadState}" }, now)
         }
         return finish()
+    }
+
+    /**
+     * Progress from Radarr's own view of the download, used when qBittorrent is not connected. Radarr polls
+     * the download client about once a minute and reports no speed or seeds; those stay unknown.
+     */
+    private fun queueProgress(record: ArrQueueItem?, hash: String, movie: ArrMovie, current: RequestStatus,
+        steps: List<JourneyStep>, now: Long): Pair<RequestStatus, List<JourneyStep>> {
+        val next = steps.toMutableList()
+        if (record == null || !record.downloadId.equals(hash, true)) {
+            next[3] = JourneyStep("download", "waiting", "Radarr linked a download that is not in its queue now. Import or removal has not been inferred.", now)
+            return current to next
+        }
+        val messages = record.statusMessages.flatMap { listOf(it.title) + it.messages }.filter { it.isNotBlank() }
+        val stalled = messages.any { it.contains("stalled", true) }
+        val percent = record.percent
+        val complete = record.status == "completed" || percent == 100.0
+        val stage = when {
+            movie.hasFile -> "scanning"
+            record.status == "paused" -> "paused"
+            stalled -> "stalled"
+            record.status == "failed" || record.trackedDownloadStatus == "error" -> "failed"
+            complete -> "importing"
+            else -> "downloading"
+        }
+        val total = record.size?.takeIf { it > 0 }?.toLong()
+        val result = current.copy(stage = stage, percent = percent, progressStale = false,
+            transfer = TransferDetails(hash, record.status.ifBlank { "unknown" }, now, total,
+                record.sizeleft?.takeIf { it >= 0 }?.toLong(), null, record.remainingSeconds?.takeIf { it in 1 until 8_640_000 }, null))
+        next[3] = JourneyStep("download", when { complete -> "done"; stage == "failed" -> "unavailable"; else -> "active" }, when {
+            stalled -> messages.first { it.contains("stalled", true) }
+            stage == "paused" -> "Download is paused"
+            stage == "failed" -> record.errorMessage ?: messages.firstOrNull() ?: "Radarr reports the download failed"
+            complete -> "Download complete. Import and library verification are still required."
+            else -> "Downloading · from Radarr, updated about every minute"
+        }, now)
+        if (!movie.hasFile && complete) next[4] = JourneyStep("import", "active", "Waiting for Radarr to import the completed download", now)
+        if (record.trackedDownloadState in setOf("importBlocked", "failedPending", "failed")) {
+            next[4] = JourneyStep("import", "unavailable", messages.take(4).joinToString(" · ").ifBlank { "Radarr reports ${record.trackedDownloadState}" }, now)
+            return result.copy(stage = "import_failed") to next
+        }
+        return result to next
     }
 
     private suspend fun importChosen(connection: ApiConnection, movie: ArrMovie, torrent: TorrentObservation, now: Long): JourneyStep {

@@ -29,7 +29,18 @@ import kotlinx.serialization.json.jsonPrimitive
 @Serializable data class ArrQueueItem(
     val movieId: Int? = null, val downloadId: String? = null, val status: String = "",
     val trackedDownloadState: String = "", val statusMessages: List<ArrMessage> = emptyList(),
-)
+    val size: Double? = null, val sizeleft: Double? = null, val timeleft: String? = null,
+    val trackedDownloadStatus: String = "", val errorMessage: String? = null,
+) {
+    /** Radarr's own copy of the download client's progress; it refreshes about once a minute. */
+    val percent: Double? get() = size?.takeIf { it > 0 }?.let { total -> sizeleft?.let { (total - it) / total * 100 } }?.coerceIn(0.0, 100.0)
+    val remainingSeconds: Long? get() = timeleft?.let { text ->
+        // "1.02:03:04" (days.hours:min:sec) or "02:03:04"
+        val (days, clock) = if ('.' in text.substringBefore(':')) text.substringBefore('.').toLongOrNull() to text.substringAfter('.') else 0L to text
+        val parts = clock.split(':').mapNotNull { it.toLongOrNull() }
+        if (days == null || parts.size != 3) null else days * 86_400 + parts[0] * 3_600 + parts[1] * 60 + parts[2]
+    }
+}
 @Serializable private data class ArrQueue(val records: List<ArrQueueItem> = emptyList(), val totalRecords: Int = 0)
 @Serializable data class ArrHistoryItem(
     val movieId: Int, val eventType: String, val date: String = "", val downloadId: String? = null,
@@ -39,10 +50,9 @@ import kotlinx.serialization.json.jsonPrimitive
 @Serializable private data class ArrRelease(
     val mappedMovieId: Int? = null, val approved: Boolean = false,
     val rejections: List<String> = emptyList(),
-)
-data class ReleaseAssessment(
-    val requestId: Int, val matching: Int, val approved: Int, val checkedAt: Long,
-    val incomplete: Boolean = false,
+    val guid: String = "", val indexerId: Int = 0, val title: String = "", val indexer: String = "",
+    val size: Long? = null, val seeders: Int? = null, val protocol: String = "",
+    val quality: JsonObject? = null, val languages: List<JsonObject> = emptyList(),
 )
 @Serializable data class TorrentObservation(
     val hash: String, val state: String = "unknown", val progress: Double? = null,
@@ -55,11 +65,19 @@ data class ReleaseAssessment(
     fun hasTag(tag: String) = tags.split(',').any { it.trim() == tag }
 }
 
-/** A Prowlarr result the owner may choose. Language words in its title are claims, not evidence. */
+/**
+ * A release the owner may choose. Radarr's own results can be handed straight back to Radarr, which then
+ * tracks and imports them; Prowlarr-only results go to qBittorrent. Language words in a title are claims.
+ */
 @Serializable data class ReleaseCandidate(
     val guid: String, val indexerId: Int, val title: String, val indexer: String = "",
     val size: Long? = null, val seeders: Int? = null, val protocol: String = "",
     val magnetUrl: String? = null, val infoHash: String? = null,
+    @kotlinx.serialization.Transient val fromRadarr: Boolean = false,
+    @kotlinx.serialization.Transient val approved: Boolean = false,
+    @kotlinx.serialization.Transient val rejection: String? = null,
+    @kotlinx.serialization.Transient internal val radarrQuality: JsonObject? = null,
+    @kotlinx.serialization.Transient internal val radarrLanguages: List<JsonObject> = emptyList(),
 ) {
     /** The indexer-reported identity; the magnet handed to qBittorrent must carry the same hash. */
     val torrentHash: String? get() = infoHash?.lowercase()?.takeIf {
@@ -159,16 +177,51 @@ class BackendClients(private val client: HttpClient) {
         return page.records.take(20).filter { it.movieId == movieId }
     }
 
-    /** On-demand Radarr release read. Never treats an empty result as a completed indexer search. */
-    suspend fun releaseAssessment(connection: ApiConnection, movieId: Int, requestId: Int, now: Long): ReleaseAssessment {
-        require(movieId > 0 && requestId > 0)
+    /** Radarr's interactive search for one movie: its parsed, mapped results with its verdict on each. */
+    suspend fun radarrReleases(connection: ApiConnection, movieId: Int): List<ReleaseCandidate> {
+        require(movieId > 0)
         val releases: List<ArrRelease> = client.get(connection.url + "/api/v3/release") {
             header("X-Api-Key", connection.apiKey)
             parameter("movieId", movieId)
+            timeout { requestTimeoutMillis = 120_000; socketTimeoutMillis = 120_000 }
         }.body()
-        val mapped = releases.filter { it.mappedMovieId == movieId }
-        return ReleaseAssessment(requestId, mapped.size, mapped.count { it.approved }, now,
-            incomplete = releases.size > 200)
+        return releases.filter { it.mappedMovieId == movieId && it.guid.isNotBlank() && it.indexerId > 0 }.take(200).map {
+            ReleaseCandidate(it.guid, it.indexerId, it.title, it.indexer, it.size, it.seeders, it.protocol,
+                fromRadarr = true, approved = it.approved, rejection = it.rejections.firstOrNull(),
+                radarrQuality = it.quality, radarrLanguages = it.languages)
+        }
+    }
+
+    /**
+     * Asks Radarr to download one of its own search results (cached by Radarr for 30 minutes). A release its
+     * profile rejected is sent as an explicit owner override, as Radarr's own interactive search does.
+     * Radarr then tracks and imports it like any grab.
+     */
+    suspend fun grabRadarrRelease(connection: ApiConnection, candidate: ReleaseCandidate, movieId: Int) {
+        require(candidate.fromRadarr && movieId > 0)
+        val override = !candidate.approved
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("guid", kotlinx.serialization.json.JsonPrimitive(candidate.guid))
+            put("indexerId", kotlinx.serialization.json.JsonPrimitive(candidate.indexerId))
+            put("movieId", kotlinx.serialization.json.JsonPrimitive(movieId))
+            if (override) {
+                put("shouldOverride", kotlinx.serialization.json.JsonPrimitive(true))
+                put("quality", checkNotNull(candidate.radarrQuality) { "Radarr did not report this release's quality. Search again." })
+                put("languages", kotlinx.serialization.json.JsonArray(candidate.radarrLanguages))
+            }
+        }
+        val response = client.post(connection.url + "/api/v3/release") {
+            header("X-Api-Key", connection.apiKey)
+            contentType(ContentType.Application.Json)
+            setBody(body.toString())
+            expectSuccess = false
+        }
+        when (response.status) {
+            HttpStatusCode.OK, HttpStatusCode.Created -> Unit
+            HttpStatusCode.NotFound -> error("Radarr no longer has this search result. Search again.")
+            HttpStatusCode.Conflict -> error("The indexer did not hand over this release. Choose another or search again.")
+            else -> error("Radarr could not start this download (HTTP ${response.status.value}).")
+        }
     }
 
     /** Prowlarr queries every enabled indexer; slow indexers make this much longer than a normal read. */

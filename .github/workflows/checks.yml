@@ -10,20 +10,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Shared logic, Android UI and APK
-        run: ./gradlew :shared:jvmTest :apps:tv:testDebugUnitTest :apps:tv:assembleDebug :apps:tv:lintDebug
-      - name: Service and prototype tests
-        run: |
-          npm test
-          node --test services/starfish/tests/*.test.mjs
+      - name: Shared logic, TV and phone apps
+        run: ./gradlew :shared:jvmTest :apps:tv:testDebugUnitTest :apps:tv:assembleDebug :apps:tv:lintDebug :apps:android:testDebugUnitTest :apps:android:assembleDebug
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -32,4 +25,3 @@ jobs:
             apps/tv/build/outputs/apk/debug/*.apk
             apps/tv/build/reports/
             shared/build/reports/
-            artifacts/native/*.png

@@ -17,7 +17,7 @@ internal val Secondary = Color(0xFFA1A1A6)
 internal val Warning = Color(0xFFE6B67C)
 internal val Success = Color(0xFF9BE2B5)
 internal val Error = Color(0xFFF2A3A3)
-internal val Brand = Color(0xFFFF8A50)
+internal val Brand = Color(0xFFA78BFA)
 internal val TransferProgress = Color(0xFFF5F5F7)
 
 @Composable

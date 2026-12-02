@@ -11,8 +11,8 @@ import androidx.tv.material3.darkColorScheme
 
 internal object StarfishColors {
     val Canvas = Color(0xFF0B0B0D)
-    /** Starfish coral, from the logo gradient (amber → coral). Accents and progress only. */
-    val Brand = Color(0xFFFF8A50)
+    /** Starfish violet, the middle of the logo's coral → violet → cyan gradient. Accents and progress only. */
+    val Brand = Color(0xFFA78BFA)
     val WatchProgress = Brand
     val TransferProgress = Color(0xFFF5F5F7)
     val Ink = Color(0xFFF5F5F7)

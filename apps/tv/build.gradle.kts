@@ -4,7 +4,7 @@ android {
     namespace = "dev.starfish.tv"
     sourceSets.getByName("androidTest") {
         java.srcDir(rootProject.file("tests/android-fixtures"))
-        assets.srcDir(rootProject.file("public"))
+        assets.srcDir(rootProject.file("tests/android-fixtures/assets"))
     }
     compileSdk = 35
     defaultConfig { applicationId = "dev.starfish.tv"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.1.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
@@ -12,7 +12,19 @@ android {
     testBuildType = providers.gradleProperty("testBuildType").getOrElse("debug")
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    // Release signing comes from the environment so no key material lives in the repository.
+    // Without STARFISH_KEYSTORE the release APK is signed with the local debug key (for testing only).
+    val keystore = providers.environmentVariable("STARFISH_KEYSTORE").orNull
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = file(keystore)
+            storePassword = providers.environmentVariable("STARFISH_KEYSTORE_PASSWORD").get()
+            keyAlias = providers.environmentVariable("STARFISH_KEY_ALIAS").get()
+            keyPassword = providers.environmentVariable("STARFISH_KEY_PASSWORD").get()
+        }
+    }
     buildTypes {
+        getByName("release") { signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug") }
         create("benchmark") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".benchmark"

@@ -1,14 +1,14 @@
 import SwiftUI
 import StarfishCore
 
-// Canonical UI_SPEC tokens; no independent Apple palette.
+// Same colour tokens as the TV app (StarfishTheme.kt); no separate Apple palette.
 enum StarfishColor {
     static let canvas = Color(red: 11/255, green: 11/255, blue: 13/255)
     static let surface = Color(red: 28/255, green: 28/255, blue: 31/255)
     static let raised = Color(red: 42/255, green: 42/255, blue: 46/255)
     static let ink = Color(red: 245/255, green: 245/255, blue: 247/255)
     static let secondary = Color(red: 161/255, green: 161/255, blue: 166/255)
-    static let brand = Color(red: 255/255, green: 138/255, blue: 80/255)
+    static let brand = Color(red: 167/255, green: 139/255, blue: 250/255)
     static let transferProgress = Color(red: 245/255, green: 245/255, blue: 247/255)
     static let success = Color(red: 155/255, green: 226/255, blue: 181/255)
     static let warning = Color(red: 230/255, green: 182/255, blue: 124/255)

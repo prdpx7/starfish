@@ -78,7 +78,7 @@ class PlayerRemoteIntegrationTest {
             addAnalyticsListener(diagnostics)
         } }
         compose.mainClock.autoAdvance = false
-        compose.setContent { StarfishTheme { PlayerTransport(player, "Local playback fixture", "Fixture · no Pi services", null, { exits++ }, chapters, { diagnostics.snapshot().displayText() }) } }
+        compose.setContent { StarfishTheme { PlayerTransport(player, "Local playback fixture", "Fixture · no live services", null, { exits++ }, chapters, { diagnostics.snapshot().displayText() }) } }
         compose.mainClock.advanceTimeBy(200)
         main { diagnostics.preparing(); player.prepare(); player.play() }
         await("Fixture did not start real playback") { player.isPlaying && player.currentPosition > 300 }
@@ -154,7 +154,7 @@ class PlayerRemoteIntegrationTest {
     @Test fun loadingWithoutASeekableTimelineKeepsControlsAndExitReachable() {
         player = main { ExoPlayer.Builder(compose.activity).build() }
         compose.mainClock.autoAdvance = false
-        compose.setContent { StarfishTheme { PlayerTransport(player, "Loading fixture", "Fixture · no Pi services", null, { exits++ }) } }
+        compose.setContent { StarfishTheme { PlayerTransport(player, "Loading fixture", "Fixture · no live services", null, { exits++ }) } }
         compose.mainClock.advanceTimeBy(6_000)
         compose.onNodeWithText("Rewind").assertIsNotEnabled()
         compose.onNodeWithText("Forward").assertIsNotEnabled()
@@ -236,12 +236,12 @@ class PlayerRemoteIntegrationTest {
     @Test fun playbackDetailsStayOutOfThePictureAndBackRestoresTheirOpener() {
         launch()
         key(KeyEvent.KEYCODE_MEDIA_PAUSE)
-        compose.onNodeWithText("Fixture · no Pi services", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Fixture · no live services", substring = true).assertDoesNotExist()
         focus("Details")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         instrumentation.uiAutomation.waitForIdle(100, 5_000)
         assertTrue(instrumentation.uiAutomation.rootInActiveWindow
-            .findAccessibilityNodeInfosByText("Fixture · no Pi services").isNotEmpty())
+            .findAccessibilityNodeInfosByText("Fixture · no live services").isNotEmpty())
         capture("playback-details")
         key(KeyEvent.KEYCODE_BACK)
         compose.onNodeWithText("Details").assertIsFocused()

@@ -20,3 +20,9 @@ apps/ios/.swiftpm/
 **/DerivedData/
 *.ipa
 *.xcarchive/
+
+# Local notes, mockups and session logs (never published)
+.private/
+.agents/
+.github/hooks/
+skills-lock.json

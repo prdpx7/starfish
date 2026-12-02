@@ -67,8 +67,6 @@ data class LibraryState(
     val catalogTitle: CatalogTitle? = null,
     val requests: List<RequestStatus> = emptyList(),
     val request: RequestStatus? = null,
-    val releaseAssessment: ReleaseAssessment? = null,
-    val releaseAssessmentError: String? = null,
     val releaseSearch: ReleaseSearch? = null,
     val releaseSearchError: String? = null,
     val requestsLoading: Boolean = false,
@@ -206,7 +204,7 @@ open class LibraryModel(
                 cacheLease?.let { cache.invalidate(it); cache.purge(it) }
                 val lease = cache.activate(next)
                 cacheLease = lease
-                mutable.update { if (it.session == s) it.copy(session = next, requests = emptyList(), request = null, releaseAssessment = null, releaseSearch = null,
+                mutable.update { if (it.session == s) it.copy(session = next, requests = emptyList(), request = null, releaseSearch = null,
                     connectionMessage = if (url == null) "Connection removed. Seerr requests are not cancelled." else "Connection verified and saved securely.") else it }
                 if (!isCurrent(next)) { cache.invalidate(lease); cache.purge(lease) }
                 requestsAt = 0
@@ -335,6 +333,7 @@ open class LibraryModel(
                 var warning: String? = null
                 if (seerrUrl.isNotBlank()) try {
                     session = seerr.login(session, seerrUrl, user, password)
+                    session = withSeerrRadarr(session)
                 } catch (e: Exception) {
                     e.rethrowIfCancelled()
                     warning = "Library connected. ${failureMessage(e)}"
@@ -886,7 +885,7 @@ open class LibraryModel(
         mutable.update { it.copy(busy = true, error = null) }
         authJob = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val connected = seerr.login(s, server, username, password)
+                val connected = withSeerrRadarr(seerr.login(s, server, username, password))
                 ensureActive()
                 if (!isCurrent(s)) return@launch
                 catalogJob?.cancel()
@@ -904,6 +903,42 @@ open class LibraryModel(
             } finally {
                 if (isActive) mutable.update { it.copy(busy = false) }
             }
+        }
+    }
+
+    /**
+     * Owners never type Radarr's address or key: Seerr already holds them and shows them to admins.
+     * Silent when Seerr has none, the viewer is not an admin, or the address does not answer from here.
+     */
+    private suspend fun withSeerrRadarr(s: Session): Session {
+        if (s.radarr != null || s.seerrCookie == null || s.proxyOrigin != null) return s
+        return try {
+            val connection = seerr.radarrConnection(s) ?: return s
+            app.backends.validate(connection)
+            s.copy(radarr = connection)
+        } catch (e: Exception) {
+            e.rethrowIfCancelled()
+            s
+        }
+    }
+
+    /** Settings action for a session that predates automatic setup, or whose Radarr connection was removed. */
+    fun useSeerrRadarr() {
+        val s = mutable.value.session ?: return
+        if (mutable.value.busy || s.radarr != null) return
+        mutable.update { it.copy(busy = true, connectionError = null, connectionMessage = null) }
+        authJob = viewModelScope.launch(Dispatchers.IO) {
+            var found: ApiConnection? = null
+            try {
+                found = seerr.radarrConnection(s) ?: error("Seerr has no movie server this account can use.")
+            } catch (e: Exception) {
+                e.rethrowIfCancelled()
+                if (isCurrent(s)) mutable.update { it.copy(connectionError = (e as? IllegalStateException)?.message
+                    ?: "Couldn’t read Radarr’s settings from Seerr. Connect Radarr manually.") }
+            } finally {
+                if (isActive) mutable.update { it.copy(busy = false) }
+            }
+            found?.let { configureTracking("radarr", it.url, it.apiKey) }
         }
     }
 
@@ -1143,8 +1178,6 @@ open class LibraryModel(
         if (request != null && mutable.value.request?.id == request.id && detailJob?.isActive == true) return
         detailJob?.cancel()
         mutable.update { it.copy(request = request, error = null,
-            releaseAssessment = it.releaseAssessment?.takeIf { assessment -> assessment.requestId == request?.id },
-            releaseAssessmentError = null,
             releaseSearch = it.releaseSearch?.takeIf { search -> search.requestId == request?.id },
             releaseSearchError = it.releaseSearchError?.takeIf { _ -> it.request?.id == request?.id }) }
         val s = mutable.value.session ?: return
@@ -1194,41 +1227,13 @@ open class LibraryModel(
         }
     }
 
-    fun inspectReleaseOptions() {
-        val snapshot = mutable.value
-        val request = snapshot.request ?: return
-        val session = snapshot.session ?: return
-        val connection = session.radarr ?: return
-        if (snapshot.busy || request.mediaType != "movie" || request.is4k ||
-            request.stage !in setOf("requested", "acquiring") || request.transfer != null) return
-        mutable.update { it.copy(busy = true, releaseAssessmentError = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val movie = app.backends.movie(connection, request.mediaId)
-                    ?: error("Radarr has not listed this movie yet.")
-                val assessment = app.backends.releaseAssessment(connection, movie.id, request.id, app.clock.epochMillis())
-                ensureActive()
-                if (isCurrent(session)) mutable.update {
-                    if (it.request?.id == request.id) it.copy(releaseAssessment = assessment) else it
-                }
-            } catch (e: Exception) {
-                e.rethrowIfCancelled()
-                if (isCurrent(session)) mutable.update {
-                    if (it.request?.id == request.id)
-                        it.copy(releaseAssessmentError = "Couldn’t inspect Radarr releases. Try again; no request or profile was changed.")
-                    else it
-                }
-            } finally {
-                if (isActive) releaseBusy(session)
-            }
-        }
-    }
-
-    /** Movie requests with no linked transfer, when the owner has connected every service a choice needs. */
+    /** Movie requests with no linked transfer, once Radarr is connected. Prowlarr and qBittorrent only widen the search. */
     fun canChooseRelease(session: Session?, request: RequestStatus?): Boolean =
-        session?.radarr != null && session.prowlarr != null && session.downloader != null &&
-            request != null && request.mediaType == "movie" && !request.is4k &&
+        session?.radarr != null && request != null && request.mediaType == "movie" && !request.is4k &&
             request.stage in setOf("requested", "acquiring") && request.transfer == null
+
+    /** Whether a wider Prowlarr search (sent to qBittorrent) is available besides Radarr's own search. */
+    fun canSearchWidely(session: Session?): Boolean = session?.prowlarr != null && session.downloader != null
 
     fun findReleases() {
         val snapshot = mutable.value
@@ -1238,19 +1243,27 @@ open class LibraryModel(
         mutable.update { it.copy(busy = true, releaseSearchError = null) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                val radarr = session.radarr!!
+                val movie = app.backends.movie(radarr, request.mediaId) ?: error("Radarr has not listed this movie yet.")
+                // Radarr's results first: choosing one keeps Radarr in charge of tracking and import.
+                val own = app.backends.radarrReleases(radarr, movie.id)
+                    .sortedWith(compareByDescending<ReleaseCandidate> { it.approved }.thenByDescending { it.seeders ?: -1 })
                 val query = releaseQuery(request.title)
-                val candidates = app.backends.searchReleases(session.prowlarr!!, query)
+                val wide = if (canSearchWidely(session)) app.backends.searchReleases(session.prowlarr!!, query)
                     .filter { matchesRequestedTitle(request.title, it.title) }
-                    .sortedByDescending { it.seeders ?: -1 }
-                    .take(30)
+                    .filterNot { candidate -> own.any { it.title.equals(candidate.title, true) } }
+                    .sortedByDescending { it.seeders ?: -1 } else emptyList()
                 ensureActive()
                 if (isCurrent(session)) mutable.update {
-                    if (it.request?.id == request.id) it.copy(releaseSearch = ReleaseSearch(request.id, query, candidates, app.clock.epochMillis())) else it
+                    if (it.request?.id == request.id) it.copy(releaseSearch = ReleaseSearch(request.id, query,
+                        (own + wide).take(40), app.clock.epochMillis())) else it
                 }
             } catch (e: Exception) {
                 e.rethrowIfCancelled()
+                val message = (e as? IllegalStateException)?.takeIf { it !is io.ktor.client.plugins.ResponseException }?.message
                 if (isCurrent(session)) mutable.update {
-                    if (it.request?.id == request.id) it.copy(releaseSearchError = "Couldn’t search Prowlarr. Try again; nothing was downloaded.") else it
+                    if (it.request?.id == request.id) it.copy(releaseSearchError = message
+                        ?: "Couldn’t search for releases. Try again; nothing was downloaded.") else it
                 }
             } finally {
                 if (isActive) releaseBusy(session)
@@ -1258,33 +1271,40 @@ open class LibraryModel(
         }
     }
 
-    /** Sends the owner's choice to qBittorrent in Radarr's category. Radarr still decides whether the file is imported. */
+    /**
+     * Radarr's own result goes back to Radarr, which downloads, tracks and imports it. A Prowlarr-only result is
+     * sent to qBittorrent in Radarr's category; Radarr still decides whether the file is imported.
+     */
     fun chooseRelease(candidate: ReleaseCandidate) {
         val snapshot = mutable.value
         val request = snapshot.request ?: return
         val session = snapshot.session ?: return
         if (snapshot.busy || !canChooseRelease(session, request) ||
             snapshot.releaseSearch?.candidates?.contains(candidate) != true) return
+        if (!candidate.fromRadarr && !canSearchWidely(session)) return
         val radarr = session.radarr!!
-        val downloader = session.downloader!!
         mutable.update { it.copy(busy = true, releaseSearchError = null) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val movie = app.backends.movie(radarr, request.mediaId) ?: error("Radarr has not listed this movie yet.")
                 check(!movie.hasFile) { "Radarr already has a file for this movie. Check again." }
                 check(app.backends.queue(radarr, movie.id).isEmpty()) { "Radarr is already downloading this movie." }
-                val tag = ownerSelectionTag(movie.id)
-                check(app.backends.taggedTorrents(session, downloader, tag).isEmpty()) {
-                    "A release chosen in Starfish is already in qBittorrent for this movie. Check again."
+                if (candidate.fromRadarr) app.backends.grabRadarrRelease(radarr, candidate, movie.id)
+                else {
+                    val downloader = session.downloader!!
+                    val tag = ownerSelectionTag(movie.id)
+                    check(app.backends.taggedTorrents(session, downloader, tag).isEmpty()) {
+                        "A release chosen in Starfish is already in qBittorrent for this movie. Check again."
+                    }
+                    val magnet = app.backends.magnetFor(session.prowlarr!!, candidate)
+                    app.backends.addTorrent(session, downloader, candidate, magnet, app.backends.movieCategory(radarr), tag, releaseFolderName(movie))
                 }
-                val magnet = app.backends.magnetFor(session.prowlarr!!, candidate)
-                app.backends.addTorrent(session, downloader, candidate, magnet, app.backends.movieCategory(radarr), tag, releaseFolderName(movie))
             } catch (e: Exception) {
                 e.rethrowIfCancelled()
                 val message = (e as? IllegalStateException)?.takeIf { it !is io.ktor.client.plugins.ResponseException }?.message
                 if (isCurrent(session)) mutable.update {
                     if (it.request?.id == request.id) it.copy(releaseSearchError = message
-                        ?: "Couldn’t send this release to qBittorrent. Check again before choosing it again.") else it
+                        ?: "Couldn’t start this download. Check again before choosing it again.") else it
                 }
             } finally {
                 if (isActive) {
@@ -1397,7 +1417,7 @@ open class LibraryModel(
                 e is IllegalArgumentException -> e.message ?: "Check the server address."
                 e is IllegalStateException ->
                     e.message ?: "The server could not complete this action."
-                else -> "Couldn’t reach your library. Check the Pi connection, then try again."
+                else -> "Couldn’t reach your library. Check your server connection, then try again."
             }
         return message
     }

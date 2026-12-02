@@ -7,6 +7,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -15,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.tv.material3.Text
 
 @Composable
@@ -24,29 +26,47 @@ internal fun TrackingSettings(state: LibraryState, model: LibraryModel) {
     var lastEdited by rememberSaveable { mutableStateOf<String?>(null) }
     val serviceFocus = remember { mapOf("radarr" to FocusRequester(), "prowlarr" to FocusRequester(), "qbit" to FocusRequester()) }
     val fieldFocus = remember { FocusRequester() }
+    val saveFocus = remember { FocusRequester() }
     LaunchedEffect(session.radarr, session.prowlarr, session.downloader) { editing = null }
     // The pressed control leaves the composition when the form opens or closes; move focus with it.
-    LaunchedEffect(editing) {
+    // The surrounding list can re-lay out after a save or removal and leave a refocused row off screen.
+    val rows = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    suspend fun returnTo(id: String) {
         withFrameNanos {}
-        runCatching { if (editing != null) fieldFocus.requestFocus() else lastEdited?.let { serviceFocus[it]?.requestFocus() } }
+        if (runCatching { serviceFocus.getValue(id).requestFocus() }.isSuccess) { kotlinx.coroutines.delay(120); rows.bringIntoView() }
+    }
+    LaunchedEffect(editing) {
+        if (editing != null) { withFrameNanos {}; runCatching { fieldFocus.requestFocus() } }
+        else lastEdited?.let { returnTo(it) }
+    }
+    // The pressed "Use Radarr from Seerr" row disappears on success; land on the Radarr row it became.
+    var adopting by remember { mutableStateOf(false) }
+    LaunchedEffect(session.radarr != null) {
+        if (adopting && session.radarr != null) returnTo("radarr")
+        if (session.radarr != null) adopting = false
     }
     BackHandler(editing != null) { editing = null }
     Column(Modifier.widthIn(max = 680.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         state.connectionError?.let { StatusLine(it, StarfishColors.Error, R.drawable.ic_attention) }
         state.connectionMessage?.let { StatusLine(it, StarfishColors.Success, R.drawable.ic_check) }
-        if (editing == null) {
+        if (editing == null) Column(Modifier.bringIntoViewRequester(rows), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            @Composable fun row(id: String, name: String, configured: Boolean) =
+                SettingsRow(if (configured) name else "Connect $name", if (configured) "Connected" else "Not connected",
+                    { lastEdited = id; editing = id }, Modifier.focusRequester(serviceFocus.getValue(id)), enabled = !state.busy,
+                    valueColor = if (configured) StarfishColors.Success else StarfishColors.Secondary, chevron = true)
             Group {
-                for ((id, name, configured) in listOf(
-                    Triple("radarr", "Radarr", session.radarr != null),
-                    Triple("prowlarr", "Prowlarr", session.prowlarr != null),
-                    Triple("qbit", "qBittorrent", session.downloader != null),
-                )) {
-                    SettingsRow(if (configured) name else "Connect $name", if (configured) "Connected" else "Not connected",
-                        { lastEdited = id; editing = id }, Modifier.focusRequester(serviceFocus.getValue(id)), enabled = !state.busy,
-                        valueColor = if (configured) StarfishColors.Success else StarfishColors.Secondary, chevron = true)
-                }
+                // Seerr already knows Radarr; an admin should not have to type its address and key.
+                if (session.radarr == null && session.seerrConnected)
+                    SettingsRow("Use Radarr from Seerr", "No typing", { adopting = true; model.useSeerrRadarr() }, enabled = !state.busy, chevron = true)
+                row("radarr", "Radarr", session.radarr != null)
             }
-            Note("Optional. Shows download progress and lets you choose releases yourself. Requests still follow Seerr’s approval rules. Keys stay encrypted on this TV.")
+            Note("Radarr shows download progress and stuck reasons, and lets you choose a release yourself. Requests still follow Seerr’s approval rules. Keys stay encrypted on this TV.")
+            GroupTitle("Wider search · optional")
+            Group {
+                row("prowlarr", "Prowlarr", session.prowlarr != null)
+                row("qbit", "qBittorrent", session.downloader != null)
+            }
+            Note("Only needed for releases Radarr can’t match, such as a dual-audio copy listed under a different title. Adds live speed and seeds.")
         } else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StarfishColors.Surface).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val service = editing!!
@@ -60,11 +80,13 @@ internal fun TrackingSettings(state: LibraryState, model: LibraryModel) {
             Text("Connect $name", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             Input(server, { server = it }, "$name URL", Modifier.fillMaxWidth().focusRequester(fieldFocus))
             if (service == "qbit") Input(username, { username = it }, "qBittorrent username", Modifier.fillMaxWidth())
-            Input(credential, { credential = it }, if (service == "qbit") "qBittorrent password" else "$name API key", Modifier.fillMaxWidth(), password = true)
+            // Down from the last field must reach Save; geometrically the narrower Cancel is often closer.
+            Input(credential, { credential = it }, if (service == "qbit") "qBittorrent password" else "$name API key",
+                Modifier.fillMaxWidth().focusProperties { down = saveFocus }, password = true)
             Text("Use HTTPS outside your trusted home network. HTTP sends credentials unencrypted.", color = StarfishColors.Tertiary, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 BrowseButton(if (state.busy) "Checking connection…" else "Verify and save $name",
-                    { model.configureTracking(service, server, credential, username) },
+                    { model.configureTracking(service, server, credential, username) }, Modifier.focusRequester(saveFocus),
                     enabled = !state.busy && server.isNotBlank() && credential.isNotEmpty() && (service != "qbit" || username.isNotBlank()), primary = true)
                 BrowseButton("Cancel", { editing = null }, enabled = !state.busy)
             }

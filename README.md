@@ -1,68 +1,95 @@
-# Starfish
+<p align="center"><img src="docs/images/banner.svg" alt="Starfish" width="480"></p>
 
-Named for Tolkien’s golden flower: a warm, personal home for stories. The product, native app identities and shared framework now use Starfish. See [identity and rename boundaries](docs/BRANDING.md) before updating existing installations.
+<p align="center"><b>A calm, remote-first Android TV app for your own Jellyfin library.</b><br>
+Browse, play, and request movies from one place. Your media stays on your server.</p>
 
-A single home for discovering, requesting and watching your own media. Intended clients: Android, iOS and Android TV. Backend: the existing Jellyfin / Jellyseerr or Seerr / Prowlarr / Radarr / Sonarr / qBittorrent / Bazarr stack on your Pi and internal NVMe.
+<p align="center"><img src="docs/images/home.jpg" alt="Starfish home screen" width="900"></p>
 
-## Android TV alpha
+## What it does
 
-The first native app is Kotlin Multiplatform + Compose for TV + Media3. Starfish is the client; the existing Pi services are the backend. Use bounded local SQLite state, not another Starfish server. See [client-only architecture and migration boundaries](docs/CLIENT_ARCHITECTURE.md) and [implementation status and build/install instructions](docs/IMPLEMENTATION_STATUS.md). The APK is a development build; hardware playback/performance validation remains required.
+- **Watch** your Jellyfin library with direct play (4K, HDR10 and Dolby Vision where your TV supports it), resume, chapters, and audio and subtitle switching.
+- **Request** new titles through Seerr (or Jellyseerr). Requests show plain status: requested, downloading, ready to watch.
+- **Follow downloads** if you add Radarr. Starfish can read the Radarr connection from Seerr with one button.
+- **Pick a release yourself** when Radarr can't find a good one (optional Prowlarr + qBittorrent).
 
-## Try the mock
+Starfish is only a client. It talks directly to the servers you already run. There is no Starfish server, account or cloud.
 
-Open **[preview.html](preview.html)** directly in a browser. It is self-contained, requires no install or server, and uses locally cached photography with fictional sample titles. Add `?mode=tv` to its URL for TV mode, or use the TV preview button.
+| Title details | Player (menus never cover the movie) |
+|---|---|
+| <img src="docs/images/details.jpg" alt="Title details"> | <img src="docs/images/player.jpg" alt="Player with audio menu"> |
 
-Alternatively, with Node 22+:
+| Search and request | Requests |
+|---|---|
+| <img src="docs/images/search.jpg" alt="Search and request"> | <img src="docs/images/requests.jpg" alt="Requests"> |
+
+## What you need
+
+| Service | Required | Used for |
+|---|---|---|
+| [Jellyfin](https://jellyfin.org) 10.9 or newer | Yes | Sign-in, library, playback, progress |
+| [Seerr](https://github.com/seerr-team/seerr) or Jellyseerr | Optional | Search and requests (sign in with the same Jellyfin account) |
+| [Radarr](https://radarr.video) | Optional | Download progress and choosing a release |
+| [Prowlarr](https://prowlarr.com) + [qBittorrent](https://www.qbittorrent.org) | Optional | Wider release search when Radarr finds nothing suitable |
+
+Your TV or streaming box must run **Android TV or Google TV 8.0 or newer**.
+
+## Install on your TV
+
+Starfish is not on the Play Store yet. Install the APK yourself using one of the methods below.
+
+### Option A: with the Downloader app (no computer needed)
+
+1. On the TV, install **Downloader** by AFTVnews from the Play Store.
+2. Open **Settings → Device Preferences → Security & restrictions → Unknown sources** and allow **Downloader**.
+   (On Google TV: **Settings → System → About**, click **Android TV OS build** 7 times to enable developer mode, then **Settings → Apps → Security & restrictions → Unknown sources**.)
+3. In Downloader, enter the APK link from the [latest release](../../releases/latest) and press **Go**.
+4. When the download finishes, choose **Install**, then **Open**.
+
+### Option B: with ADB from a computer
+
+1. On the TV, enable developer mode (click **Android TV OS build** 7 times under **Settings → System → About**), then turn on **Network debugging** (or **USB debugging**) in **Developer options**.
+2. Find the TV's IP address under **Settings → Network & Internet**.
+3. On your computer, with [platform-tools](https://developer.android.com/tools/releases/platform-tools) installed:
+
+   ```sh
+   adb connect <tv-ip>:5555        # accept the prompt on the TV
+   adb install -r starfish-tv.apk
+   ```
+
+4. Starfish appears in the TV's app row.
+
+### First sign-in
+
+1. Enter your Jellyfin address with the port, for example `http://192.168.1.20:8096`. Use the IP address rather than a `.local` name; many TVs can't resolve `.local` names.
+2. Enter your Jellyfin username and password.
+3. Optionally enter your Seerr address, for example `http://192.168.1.20:5055`. Starfish signs in to Seerr with the same Jellyfin account.
+4. Optional extras live in **Settings → Owner tools**. If your Seerr account is an admin, **Use Radarr from Seerr** connects Radarr with no typing.
+
+Passwords and API keys are stored encrypted on the TV only.
+
+## Build from source
+
+You need JDK 21 and the Android SDK (API 35).
 
 ```sh
-npm start
-# http://localhost:4173
+git clone https://github.com/prdpx7/finesse.git starfish && cd starfish
+echo "sdk.dir=$HOME/Android/Sdk" > local.properties
+./gradlew :apps:tv:assembleRelease
+adb install -r apps/tv/build/outputs/apk/release/tv-release.apk
 ```
 
-No npm packages are required. For another device on your LAN, use `HOST=0.0.0.0 npm start` on a trusted network and open the host's LAN address. This server serves the browser reference and explicitly allowed native review images/APK; it does not expose upstream source, documentation, runtime logs or credentials.
+Without signing variables the release APK is signed with your local debug key, which is fine for your own TV. See [CONTRIBUTING.md](CONTRIBUTING.md) for release signing, tests and project layout.
 
-Try Discover → Somewhere Wild → Request season 1 → View journey → Try a different outcome → Ready to watch → Play now. Use Requests → View journey to inspect no-results, rejected releases, indexer outages, stalled downloads and import failures. Recovery actions change sample state. Save titles to My List, search genres, change subtitle preferences, seek and reopen the mock player. TV preview accepts arrow keys, Enter and Escape. Preferences and progress persist locally where browser storage is available. Reset demo is in the profile/preferences screen.
+## Project status
 
-**Browser scope:** working interaction prototype. The separate native TV alpha is described above. Playback, requests, recommendations and server state are simulated. No connection to the Pi, actual downloads, push notifications or real cross-device sync yet. The implementation plan records production behavior beyond the mock.
+The **Android TV app** is the main client. It is tested on the Android TV emulator and a Sony BRAVIA (Android TV 12). The **Android phone** and **iOS** apps share the same Kotlin core and are early alphas.
 
-## Development
+## Contributing
 
-```sh
-node scripts/build.mjs       # regenerate standalone preview after source changes
-npm test                     # pure state tests
-npm run test:browser          # real Chromium interaction checks and screenshots
-python3 scripts/fetch-upstream.py
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Browser checks require `/usr/bin/chromium` or `CHROMIUM=/path/to/chromium`, with permission for Chromium's local sockets. They use CDP pipes and need no Playwright install. Screenshots go to `artifacts/`.
+## Credits
 
-The source download script shallow-clones current default branches into ignored `upstream/` and records commit SHA, commit time and retrieval time in `docs/upstream-lock.json`. It does not install, build or run the upstream servers. Run it again to fetch newer default-branch heads; modified checkouts are left untouched. These are research checkouts, not stable-version deployment recommendations.
+Icons from [Material Icons](https://github.com/google/material-design-icons) (Apache 2.0). Wordmark set in [Ubuntu Sans](https://github.com/canonical/Ubuntu-Sans-fonts) (Ubuntu Font Licence). See [apps/tv/THIRD_PARTY_NOTICES.md](apps/tv/THIRD_PARTY_NOTICES.md).
 
-## Product instructions and plans
-
-**Every agent starts with [AGENTS.md](AGENTS.md).** The canonical specification is indexed in [docs/README.md](docs/README.md).
-
-- [Product principles](docs/PRODUCT_GUIDE.md): what we want to build and the rules behind the experience.
-- [UI specification](docs/UI_SPEC.md): visual tokens, every component, screen and platform layout.
-- [Flows and states](docs/FLOWS_AND_STATES.md): paths, actions, errors, recovery and request state semantics.
-- [Build plan](docs/BUILD_PLAN.md): implementation sequence, current code map and acceptance/review gates.
-- [API audit](docs/API_AUDIT.md) and [source revisions](docs/upstream-lock.json): integration evidence.
-
-## Render feedback loop
-
-```sh
-npm run feedback          # state tests, build, Chromium interaction checks, screenshots
-npm run feedback:watch    # rerun automatically after source/artwork/test changes
-```
-
-The watcher writes `artifacts/feedback.json` and `artifacts/review.html`, retaining the prior screenshots in `artifacts/previous/`. While the preview server is running, open `/review` to inspect the report. Screenshots cover desktop, phone, TV, requests, and failure details. Tests cover five viewport widths (320–1920px), runtime errors, image loading, navigation, request outcomes, retries, import gating, player resume and episode changes. Automation detects functional/layout failures; visual quality still requires screenshot inspection. The current redesign has been visually inspected and corrected.
-
-The browser Requests interface uses simulated evidence, speeds, counts, timestamps and recovery actions. `deriveAcquisition` is its fixture normalization function. The native TV app now accesses Jellyfin and Seerr directly. Its bounded SQLite metadata cache, encrypted viewer sessions and honest request-status boundaries are documented in [implementation status](docs/IMPLEMENTATION_STATUS.md). Detailed direct arr/downloader integration and configurable service-specific auth are still outstanding; the superseded Node service is not required.
-
-## Validation and upstream sources
-
-Eight state tests and Chromium checks passed with seven rendered screenshots. Network restrictions have been lifted; all eight upstream checkouts were downloaded successfully with commit IDs recorded in `docs/upstream-lock.json`. The legacy Jellyseerr GitHub URL currently resolves to the same source commit as Seerr; it is not a separate historical Jellyseerr compatibility checkout.
-
-See [request tracking design](docs/REQUEST_TRACKING.md) and [photo references](docs/ASSETS.md).
-
-The running feedback watcher renders the standalone build in Chromium and separately checks that the HTTP server serves byte-identical source files and artwork. Chromium on this host currently stalls on HTTP navigation before the document commits; live-URL browser automation remains unresolved. This does not affect the standalone render tests or the successful HTTP source/content checks. Screenshots are explicitly labeled with their render target in the report.
+Starfish is not affiliated with Jellyfin, Seerr, Radarr, Prowlarr or qBittorrent.

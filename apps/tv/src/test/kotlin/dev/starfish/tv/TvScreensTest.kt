@@ -207,7 +207,7 @@ class TvScreensTest {
     fun offlineWithoutSavedRowsDoesNotClaimTheLibraryIsEmpty() {
         val state = LibraryState(booting = false,
             session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device"),
-            error = "Couldn’t reach your library. Check the Pi connection, then try again.")
+            error = "Couldn’t reach your library. Check your server connection, then try again.")
         render { StarfishContent(state, model) }
         compose.onNodeWithText("Your library is unavailable").assertIsDisplayed()
         compose.onNodeWithText("Your library is empty").assertDoesNotExist()
@@ -220,7 +220,7 @@ class TvScreensTest {
         val state = LibraryState(booting = false,
             session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device"),
             items = listOf(MediaItem("movie", "Saved fixture movie")), cached = true, cachedAt = 1_700_000_000_000,
-            error = "Couldn’t reach your library. Check the Pi connection, then try again.")
+            error = "Couldn’t reach your library. Check your server connection, then try again.")
         render { StarfishContent(state, model) }
         compose.onNodeWithText("Saved library · checked ${metadataTime(1_700_000_000_000)}").assertIsDisplayed()
         compose.onNodeWithText("Your library is empty").assertDoesNotExist()
@@ -613,20 +613,6 @@ class TvScreensTest {
     }
 
     @Test
-    fun inspectedRadarrRejectionsAreScopedAndDoNotInventDownloadProgress() {
-        val session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device",
-            radarr = ApiConnection("https://arr.invalid", "fixture-key"))
-        val request = RequestStatus(21, 84092, "movie", "Ramayana", stage = "acquiring")
-        val assessment = ReleaseAssessment(21, 2, 0, 1000)
-        render { RequestJourney(LibraryState(booting = false, session = session, request = request,
-            releaseAssessment = assessment), model) }
-        compose.onNodeWithText("Inspect release matches").assertExists()
-        compose.onNodeWithText("Radarr mapped 2 releases", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("% downloaded", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Play now", substring = true).assertDoesNotExist()
-    }
-
-    @Test
     fun ownerReleaseChoiceShowsClaimsAsUnverifiedAndNeedsConfirmation() {
         val session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device",
             radarr = ApiConnection("https://arr.invalid", "fixture-key"),
@@ -640,6 +626,7 @@ class TvScreensTest {
         // Card merges its text; the unmerged tree avoids re-merging every lookup.
         compose.onNodeWithText("1 seed · Fixture indexer · Title lists Hindi + English + Russian · unverified", substring = true,
             useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Found by Prowlarr · Radarr could not match it", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Download this release").assertDoesNotExist()
         val card = compose.onNode(hasClickAction() and hasText("Ramayana [HIN-EN-RUS]", substring = true))
         card.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
@@ -651,13 +638,32 @@ class TvScreensTest {
     }
 
     @Test
-    fun releaseChoiceIsHiddenWithoutEveryOwnerConnection() {
+    fun radarrAloneIsEnoughToChooseAReleaseAndAWiderSearchIsOffered() {
         val session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device",
             radarr = ApiConnection("https://arr.invalid", "fixture-key"))
         render { RequestJourney(LibraryState(booting = false, session = session,
             request = RequestStatus(21, 84092, "movie", "Ramayana", stage = "acquiring")), model) }
-        compose.onNodeWithText("Find other releases").assertDoesNotExist()
-        compose.onNodeWithText("Connect Prowlarr and qBittorrent", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Find other releases").assertExists()
+        compose.onNodeWithText("connect Prowlarr and qBittorrent in Settings", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun aReleaseRadarrRejectedShowsWhyAndIsDownloadedOnlyOnPurpose() {
+        val session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device",
+            radarr = ApiConnection("https://arr.invalid", "fixture-key"))
+        val request = RequestStatus(21, 84092, "movie", "Ramayana", stage = "acquiring")
+        val candidate = ReleaseCandidate("guid", 4, "Ramayana 720p", "YTS", 900_000_000, 19, "torrent",
+            fromRadarr = true, approved = false, rejection = "Custom Formats have score 0 below Movie's profile minimum 1")
+        render { RequestJourney(LibraryState(booting = false, session = session, request = request,
+            releaseSearch = ReleaseSearch(21, "ramayana", listOf(candidate), 1000)), model) }
+        compose.onNodeWithText("Radarr: Custom Formats have score 0", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Download anyway").assertDoesNotExist()
+        val card = compose.onNode(hasClickAction() and hasText("Ramayana 720p", substring = true))
+        card.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        compose.mainClock.advanceTimeBy(100)
+        card.performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("Download anyway").assertIsFocused()
     }
 
     @Test
@@ -714,17 +720,6 @@ class TvScreensTest {
     }
 
     @Test
-    fun releaseEvidenceFromAnotherRequestIsNeverShown() {
-        val session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device",
-            radarr = ApiConnection("https://arr.invalid", "fixture-key"))
-        render { RequestJourney(LibraryState(booting = false, session = session,
-            request = RequestStatus(21, 84092, "movie", "Ramayana", stage = "acquiring"),
-            releaseAssessment = ReleaseAssessment(99, 2, 0, 1000)), model) }
-        compose.onNodeWithText("Radarr mapped 2 releases", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Inspect release matches").assertExists()
-    }
-
-    @Test
     @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun seerrSetupUsesAnExistingBackendAndNoApiKeysAt720p() {
         val session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device")
@@ -777,7 +772,7 @@ class TvScreensTest {
         val session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device",
             seerrUrl = "https://requests.invalid", seerrCookie = "connect.sid=fixture", seerrUserId = 7)
         render { StarfishContent(LibraryState(booting = false, session = session, query = "Ramayana",
-            librarySearchError = "Couldn’t reach your library. Check the Pi connection, then try again."), model) }
+            librarySearchError = "Couldn’t reach your library. Check your server connection, then try again."), model) }
         press("Search")
         compose.onNodeWithText("Retry library search").assertIsDisplayed()
         compose.onNodeWithText("Check catalog again").assertIsDisplayed()

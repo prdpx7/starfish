@@ -4,7 +4,7 @@ android {
     namespace = "dev.starfish.mobile"
     sourceSets.getByName("androidTest") {
         java.srcDir(rootProject.file("tests/android-fixtures"))
-        assets.srcDir(rootProject.file("public"))
+        assets.srcDir(rootProject.file("tests/android-fixtures/assets"))
     }
     compileSdk = 35
     defaultConfig {

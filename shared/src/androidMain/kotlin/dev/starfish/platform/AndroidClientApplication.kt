@@ -30,7 +30,7 @@ open class AndroidClientApplication : Application(), ImageLoaderFactory {
                 config { retryOnConnectionFailure(false) }
             }
             starfishDefaults()
-            // An idle Pi connection can close before returning a read. Never retry submissions:
+            // An idle server connection can close before returning a read. Never retry submissions:
             // a lost request acknowledgement must be reconciled, not blindly posted twice.
             install(HttpRequestRetry) {
                 maxRetries = 2

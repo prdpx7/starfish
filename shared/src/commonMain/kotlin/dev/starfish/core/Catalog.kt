@@ -107,7 +107,7 @@ fun requestSummary(stage: String): String = when (stage) {
     "indexer_error" -> "One or more sources could not finish the search. Availability is not confirmed."
     "search_error" -> "The library manager could not finish the search. Your request is saved."
     "rejected" -> "Releases were found, but none met your quality or language rules."
-    "downloading" -> "A matching release is downloading to your Pi."
+    "downloading" -> "A matching release is downloading to your server."
     "paused" -> "The transfer is paused. Downloaded data is kept."
     "stalled" -> "The transfer is not receiving data. Its progress is kept."
     "importing" -> "The transfer is complete. Waiting for the library manager to add the file."

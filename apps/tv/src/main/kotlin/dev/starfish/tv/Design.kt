@@ -163,8 +163,8 @@ internal fun Modifier.bleed(horizontal: Dp) = layout { measurable, constraints -
 @Composable
 internal fun Wordmark(size: Dp = 28.dp, modifier: Modifier = Modifier) {
     Row(modifier.semantics(mergeDescendants = true) { contentDescription = "Starfish" },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(size * .3f)) {
-        androidx.compose.foundation.Image(painterResource(R.drawable.ic_starfish), null, modifier = Modifier.size(size * 1.15f))
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(size * .25f)) {
+        androidx.compose.foundation.Image(painterResource(R.drawable.ic_starfish), null, modifier = Modifier.size(size * 1.5f))
         Text("starfish", fontSize = (size.value * .92f).sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp, color = StarfishColors.Ink)
     }
 }

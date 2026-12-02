@@ -27,6 +27,10 @@ class SeerrException(message: String, val expired: Boolean = false) : IllegalSta
 @Serializable private data class RequestProfile(val id: Int, val name: String)
 @Serializable private data class RequestServerDetails(val profiles: List<RequestProfile> = emptyList())
 data class MovieRequestProfile(val serverId: Int, val profileId: Int, val serverName: String, val name: String)
+@Serializable private data class SeerrRadarrSetting(
+    val hostname: String = "", val port: Int = 0, val apiKey: String = "", val useSsl: Boolean = false,
+    val baseUrl: String = "", val isDefault: Boolean = false, val is4k: Boolean = false,
+)
 @Serializable private data class SeerrSeason(val seasonNumber: Int)
 @Serializable private data class SeerrMedia(
     val tmdbId: Int = 0,
@@ -123,6 +127,20 @@ class Seerr(private val client: HttpClient) {
             ?: error("A default movie server is not configured in Seerr.")
         val details: RequestServerDetails = client.get(endpoint(s, "/service/radarr/${server.id}")) { authorize(s) }.body()
         details.profiles.take(64).map { MovieRequestProfile(server.id, it.id, server.name, it.name) }
+    }
+
+    /**
+     * The movie server Seerr already uses, so an owner never types Radarr's address or key.
+     * Admin only: Seerr returns its service keys to administrators alone. Null when there is none.
+     */
+    suspend fun radarrConnection(s: Session): ApiConnection? = call {
+        val user = verify(s)
+        if (user.permissions and 2 == 0) return@call null
+        val servers: List<SeerrRadarrSetting> = client.get(endpoint(s, "/settings/radarr")) { authorize(s) }.body()
+        val server = servers.firstOrNull { it.isDefault && !it.is4k } ?: return@call null
+        if (server.hostname.isBlank() || server.apiKey.isBlank() || server.port !in 1..65535) return@call null
+        val base = server.baseUrl.trim().trimEnd('/').let { if (it.isEmpty() || it.startsWith("/")) it else "/$it" }
+        ApiConnection("${if (server.useSsl) "https" else "http"}://${server.hostname.trim()}:${server.port}$base", server.apiKey)
     }
 
     suspend fun discover(s: Session, query: String): CatalogPage = call {

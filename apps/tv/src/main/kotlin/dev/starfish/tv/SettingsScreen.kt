@@ -45,7 +45,7 @@ internal fun SettingsScreen(state: LibraryState, model: LibraryModel) {
                 androidx.compose.foundation.Image(painterResource(R.drawable.ic_starfish), null, modifier = Modifier.size(84.dp))
             }
             Text("Settings", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Your servers stay on your Pi. Starfish only connects to them.", color = StarfishColors.Secondary,
+            Text("Your media stays on your own server. Starfish only connects to it.", color = StarfishColors.Secondary,
                 fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
         }
         LazyColumn(Modifier.weight(1f).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
