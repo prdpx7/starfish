@@ -14,11 +14,13 @@ Browse, play, and request movies from one place. Your media stays on your server
 
 Starfish is only a client. It talks directly to the servers you already run. There is no Starfish server, account or cloud.
 
+<p align="center"><img src="docs/images/browse.gif" alt="Browsing Home: the artwork and details follow the focused title" width="800"></p>
+
 | Title details | Player (menus never cover the movie) |
 |---|---|
 | <img src="docs/images/details.jpg" alt="Title details"> | <img src="docs/images/player.jpg" alt="Player with audio menu"> |
 
-| Search and request | Requests |
+| Search and request | Requests (live download progress) |
 |---|---|
 | <img src="docs/images/search.jpg" alt="Search and request"> | <img src="docs/images/requests.jpg" alt="Requests"> |
 
@@ -93,7 +95,7 @@ Starfish is not on the Play Store yet. Install the APK yourself using one of the
 
 <img src="docs/images/sign-in.jpg" alt="Sign-in screen" width="640">
 
-1. Enter your Jellyfin address with the port, for example `http://192.168.1.20:8096`. Use the IP address rather than a `.local` name; many TVs can't resolve `.local` names.
+1. Enter your Jellyfin address with the port, for example `http://192.168.1.20:8096`. A `.local` name such as `http://jellyfin.local:8096` also works if your server announces one on the network (Avahi or Bonjour): Starfish looks it up on your home network itself, because many TVs can't.
 2. Enter your Jellyfin username and password, then choose **Connect library**.
 3. Optionally enter your Seerr address, for example `http://192.168.1.20:5055`. Starfish signs in to Seerr with the same Jellyfin account.
 4. Optional extras live in **Settings → Owner tools**. If your Seerr account is an admin, **Use Radarr from Seerr** connects Radarr with no typing.
