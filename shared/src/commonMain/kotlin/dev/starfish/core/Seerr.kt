@@ -154,8 +154,20 @@ class Seerr(private val client: HttpClient) {
                 encodedParameters.append("query", query.trim().take(200).encodeURLParameter(spaceToPlus = false))
             }
         }.body()
-        CatalogPage(data.results.filter { query.isBlank() || it.mediaType in setOf("movie", "tv") }
-            .take(20).map { it.catalog(if (query.isBlank()) "movie" else it.mediaType) })
+        val titles = data.results.filter { query.isBlank() || it.mediaType in setOf("movie", "tv") }
+        CatalogPage(withoutBareDuplicates(titles).take(20).map { it.catalog(if (query.isBlank()) "movie" else it.mediaType) })
+    }
+
+    /**
+     * TMDB often holds a stub of a well-known film: same name, no poster, no date. Next to the real entry it
+     * only looks like a broken card, so it is dropped. A bare entry with no better twin stays: it may be the
+     * only record of a small film.
+     */
+    private fun withoutBareDuplicates(titles: List<SeerrTitle>): List<SeerrTitle> {
+        fun SeerrTitle.label() = (title ?: name).orEmpty().trim().lowercase()
+        fun SeerrTitle.bare() = posterPath.isNullOrBlank() && releaseDate.isBlank() && firstAirDate.isBlank()
+        val dressed = titles.filterNot { it.bare() }.map { it.label() }.toSet()
+        return titles.filterNot { it.bare() && it.label() in dressed }
     }
 
     /**

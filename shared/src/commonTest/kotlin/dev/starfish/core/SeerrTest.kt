@@ -16,6 +16,14 @@ class SeerrTest {
     private fun request(id: Int = 10, owner: Int = 7, status: Int = 2, availability: Int = 3) =
         """{"id":$id,"status":$status,"type":"movie","requestedBy":{"id":$owner},"media":{"tmdbId":123,"status":$availability},"createdAt":"2026-11-01T10:00:00Z"}"""
 
+    @Test fun searchDropsABareStubOfAFilmItAlsoFindsWithArtwork() = runTest {
+        val client = HttpClient(MockEngine { respond("""{"results":[
+            {"id":10378,"mediaType":"movie","title":"Big Buck Bunny","posterPath":"/bbb.jpg","releaseDate":"2008-05-30"},
+            {"id":999,"mediaType":"movie","title":"Big Buck Bunny"},
+            {"id":555,"mediaType":"movie","title":"Tiny Short"}]}""", headers = json) }) { starfishDefaults() }
+        assertEquals(listOf(10378, 555), Seerr(client).discover(session, "bunny").items.map { it.id })
+    }
+
     @Test fun directLoginVerifiesIdentityAndUsesOnlyTheSeerrCookieAtItsConfiguredOrigin() = runTest {
         val engine = MockEngine { r ->
             assertEquals("requests.example", r.url.host)

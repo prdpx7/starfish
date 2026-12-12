@@ -116,7 +116,10 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SectionTitle(if (state.query.isBlank()) "Popular to request" else "Not in your library yet")
+                // A match can already be on the server but outside this account's libraries; only promise
+                // "not in your library" when none of the matches is.
+                val onServer = state.query.isNotBlank() && state.catalog.any { it.status == 5 || it.status == 4 }
+                SectionTitle(if (state.query.isBlank()) "Popular to request" else if (onServer) "From the catalog" else "Not in your library yet")
                 Text("Choose a title to request it. It joins your library when it’s ready.", color = Secondary, fontSize = 15.sp)
             }
             state.catalogCachedAt?.let { Text("Saved results · checked ${metadataTime(it)}", color = Secondary, fontSize = 14.sp) }

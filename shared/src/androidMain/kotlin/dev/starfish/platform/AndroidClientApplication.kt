@@ -22,6 +22,8 @@ open class AndroidClientApplication : Application(), ImageLoaderFactory {
     val transport by lazy {
         OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
             .dispatcher(homeServerDispatcher())
+            // jellyfin.local and similar names are answered by the server itself, never by a DNS server.
+            .dns(LocalNameDns())
             .retryOnConnectionFailure(false).build()
     }
     val client by lazy {
