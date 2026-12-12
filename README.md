@@ -33,6 +33,36 @@ Starfish is only a client. It talks directly to the servers you already run. The
 
 Your TV or streaming box must run **Android TV or Google TV 8.0 or newer**.
 
+### Don't have the servers yet?
+
+One command sets up the whole stack with Docker on any Linux machine, NAS or Raspberry Pi. You need Docker with Compose v2, `git` and `python3`.
+
+```sh
+git clone https://github.com/prdpx7/starfish.git
+starfish/deploy/bootstrap.sh
+```
+
+It starts [`deploy/compose.yaml`](deploy/compose.yaml) and configures everything through each app's API:
+
+- **Jellyfin** (`:8096`): admin account and a Movies library at `/data/media/movies`.
+- **Seerr** (`:5055`): signed in with Jellyfin, libraries enabled, Radarr connected.
+- **Radarr** (`:7878`), **Prowlarr** (`:9696`) and **qBittorrent** (`:8080`): root folder, download client, `.srt` subtitle import, and the public [Internet Archive](https://archive.org) indexer, so you can request free public domain and Creative Commons films (for example *Big Buck Bunny*) right away. Add other indexers in Prowlarr if you want.
+
+When it finishes it prints the Jellyfin and Seerr addresses to enter in Starfish. The generated password and API keys are saved in `deploy/config/credentials.env` (readable only by you); nothing secret is printed. Re-running the script is safe: it only fills in what is missing.
+
+Options:
+
+| Option | Meaning |
+| --- | --- |
+| `--no-arr` | Only Jellyfin and Seerr |
+| `--lan-ip IP` | Address your TV uses to reach this machine (default: detected). Seerr hands this Radarr address to Starfish, and a TV can't resolve Docker container names. |
+| `--user NAME` | Admin username (default `admin`). Set `STARFISH_PASSWORD` to choose the password. |
+| `--dir DIR` | Where `.env`, `config/` and `data/` live (default: `deploy/`) |
+
+Want something to watch straight away? `deploy/seed-demo.sh` (same `--dir`) downloads three Blender open movies (about 1.7 GB) into the library: *Elephants Dream* (2006), *Sintel* (2010) and *Tears of Steel* (2012), each (CC) Blender Foundation, [CC BY](https://creativecommons.org/licenses/by/3.0/), from [download.blender.org](https://download.blender.org).
+
+Prefer to set things up by hand? Copy `deploy/.env.example` to `deploy/.env`, create the folders that `compose.yaml` mounts (otherwise Docker creates them owned by root and Jellyfin cannot start), run `docker compose --profile arr up -d` in `deploy/`, and complete each app's web setup. When adding Radarr in Seerr, use the server's LAN IP, not `radarr`.
+
 ## Install on your TV
 
 Starfish is not on the Play Store yet. Install the APK yourself using one of the methods below.

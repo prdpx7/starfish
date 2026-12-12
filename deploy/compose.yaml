@@ -1,0 +1,78 @@
+# Minimal media stack for Starfish: Jellyfin + Seerr, with optional Radarr, Prowlarr and qBittorrent.
+#
+#   cp .env.example .env     # set paths, user IDs and timezone
+#   docker compose up -d                  # Jellyfin + Seerr only
+#   docker compose --profile arr up -d    # also Radarr, Prowlarr and qBittorrent
+#
+# Everything lives under one DATA_DIR so Radarr can hardlink finished downloads into the
+# library instead of copying them:
+#   ${DATA_DIR}/media/movies    Jellyfin library, Radarr root folder
+#   ${DATA_DIR}/downloads       qBittorrent download folder
+
+x-linuxserver: &linuxserver
+  restart: unless-stopped
+  environment:
+    PUID: ${PUID}
+    PGID: ${PGID}
+    TZ: ${TZ}
+
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin
+    user: ${PUID}:${PGID}
+    ports: ["8096:8096"]
+    volumes:
+      - ${CONFIG_DIR}/jellyfin:/config
+      - ${CONFIG_DIR}/jellyfin-cache:/cache
+      - ${DATA_DIR}/media:/data/media:ro
+    # Hardware transcoding on Intel/AMD: uncomment. Starfish prefers direct play, so this is optional.
+    # devices: ["/dev/dri:/dev/dri"]
+    restart: unless-stopped
+
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: seerr
+    init: true
+    environment:
+      TZ: ${TZ}
+    ports: ["5055:5055"]
+    volumes:
+      - ${CONFIG_DIR}/seerr:/app/config   # must be writable by UID 1000
+    security_opt: [no-new-privileges]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  radarr:
+    <<: *linuxserver
+    image: lscr.io/linuxserver/radarr:latest
+    container_name: radarr
+    profiles: [arr]
+    ports: ["7878:7878"]
+    volumes:
+      - ${CONFIG_DIR}/radarr:/config
+      - ${DATA_DIR}:/data
+
+  prowlarr:
+    <<: *linuxserver
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: prowlarr
+    profiles: [arr]
+    ports: ["9696:9696"]
+    volumes:
+      - ${CONFIG_DIR}/prowlarr:/config
+
+  qbittorrent:
+    <<: *linuxserver
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    profiles: [arr]
+    environment:
+      PUID: ${PUID}
+      PGID: ${PGID}
+      TZ: ${TZ}
+      WEBUI_PORT: 8080
+    ports: ["8080:8080", "6881:6881", "6881:6881/udp"]
+    volumes:
+      - ${CONFIG_DIR}/qbittorrent:/config
+      - ${DATA_DIR}:/data

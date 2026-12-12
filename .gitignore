@@ -1,6 +1,9 @@
 upstream/
 node_modules/
 .env*
+!deploy/.env.example
+deploy/config/
+deploy/data/
 artifacts/
 .gradle/
 .kotlin/
