@@ -120,22 +120,23 @@ class PlayerRemoteIntegrationTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
     }
 
-    @Test fun transportDoesNotPushCaptionsIntoThePictureOrDisableTheirTrack() {
+    @Test fun captionsStayVisibleWhileControlsAreOpenAndKeepTheirTrack() {
         launch()
         await("Captions did not arrive") { player.currentCues.cues.isNotEmpty() }
         key(KeyEvent.KEYCODE_MEDIA_PAUSE)
         fun visibility() = main {
             compose.activity.findViewById<androidx.media3.ui.SubtitleView>(androidx.media3.ui.R.id.exo_subtitles).visibility
         }
-        assertEquals(android.view.View.INVISIBLE, visibility())
+        // A chosen track must show at once, so captions stay on (lifted above the controls).
+        assertEquals(android.view.View.VISIBLE, visibility())
         assertTrue(main { player.currentCues.cues.isNotEmpty() })
-        capture("captions-controls-hidden")
+        capture("captions-above-controls")
         key(KeyEvent.KEYCODE_BACK)
         assertEquals(android.view.View.VISIBLE, visibility())
         assertFalse(main { player.playWhenReady })
         capture("captions-paused-normal-position")
         key(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
-        assertEquals(android.view.View.INVISIBLE, visibility())
+        assertEquals(android.view.View.VISIBLE, visibility())
         await("Paused seek did not settle") { player.playbackState == Player.STATE_READY }
         assertFalse(main { player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT) })
         assertTrue(main { player.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT) })
@@ -160,7 +161,7 @@ class PlayerRemoteIntegrationTest {
         compose.onNodeWithText("Forward").assertIsNotEnabled()
         compose.onNodeWithText("Audio").assertIsNotEnabled()
         compose.onNodeWithText("Subtitles").assertIsNotEnabled()
-        compose.onNodeWithText("This stream does not currently support seeking.").assertIsDisplayed()
+        compose.onNodeWithText("Skipping is available once the movie has loaded.").assertIsDisplayed()
         capture("loading-unseekable")
         focus("Back to title")
         key(KeyEvent.KEYCODE_DPAD_CENTER)

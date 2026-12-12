@@ -175,7 +175,7 @@ class SessionProcessIntegrationTest {
         val session = sample()
         val client = HttpClient(MockEngine { request ->
             check(request.url.host == "fixture.invalid")
-            check(request.headers["X-Emby-Token"] == session.token)
+            check(tokenOf(request.headers["Authorization"]) == session.token)
             check(request.url.parameters.names().none { it.equals("api_key", true) || it.equals("token", true) })
             val body = when {
                 request.method == HttpMethod.Get && request.url.encodedPath in setOf("/starfish/Items", "/starfish/UserItems/Resume") -> {

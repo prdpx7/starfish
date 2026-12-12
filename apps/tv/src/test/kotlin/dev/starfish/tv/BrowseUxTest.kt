@@ -62,6 +62,28 @@ class BrowseUxTest {
         }
     }
 
+    @Test fun upFromTheRelatedRowsReturnsToTheTitleActions() {
+        val selected = movie.copy(genres = listOf("Thriller", "Drama"), people = listOf(Person("A Director", type = "Director"),
+            Person("Lead Actor", type = "Actor")), taglines = listOf("A tagline."),
+            streams = listOf(MediaStream(type = "Video", width = 3840, height = 2160), MediaStream(type = "Audio", language = "eng")))
+        val similar = (1..6).map { movie.copy(id = "s$it", name = "Similar $it") }
+        val requestable = (1..6).map { CatalogTitle(100 + it, "Request $it", "movie", year = "2020") }
+        render(LibraryState(booting = false, session = session, selected = selected,
+            related = RelatedTitles(selected.id, similar, requestable)))
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Play").assertIsFocused()
+        fun focused() = compose.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()
+            ?.config?.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.joinToString().orEmpty()
+        fun key(k: Key) { compose.onRoot().performKeyInput { pressKey(k) }; compose.waitForIdle() }
+        val down = mutableListOf<String>()
+        repeat(6) { if (!focused().startsWith("Request")) { key(Key.DirectionDown); down += focused() } }
+        Assert.assertTrue("Down never reached the request row: $down", focused().startsWith("Request"))
+        capture("detail-related-focused")
+        val up = mutableListOf<String>()
+        repeat(6) { if (compose.onAllNodes(hasText("Play") and isFocused()).fetchSemanticsNodes().isEmpty()) { key(Key.DirectionUp); up += focused() } }
+        Assert.assertTrue("Up got stuck: $up", compose.onAllNodes(hasText("Play") and isFocused()).fetchSemanticsNodes().isNotEmpty())
+    }
+
     @Test fun returningToTheHeroShowsItsTitleNotASliver() {
         val resumed = movie.copy(id = "resumed", name = "A Journey Beyond", userData = UserData(positionTicks = 30_000_000), runtimeTicks = 900_000_000)
         val others = (1..6).map { movie.copy(id = "m$it", name = "Fixture $it") }
@@ -72,16 +94,96 @@ class BrowseUxTest {
         compose.waitForIdle()
         card.performKeyInput { pressKey(Key.DirectionUp) }
         compose.waitForIdle()
-        compose.onNodeWithText("Resume").assertIsFocused()
-        compose.onNodeWithText("CONTINUE WATCHING").assertIsDisplayed()
-        compose.onAllNodesWithText("A Journey Beyond")[0].assertIsDisplayed()
+        // The hero spotlights the newest title not yet started; what's in progress is the first row.
+        compose.onNodeWithText("Play").assertIsFocused()
+        compose.onNodeWithText("NEW IN YOUR LIBRARY").assertIsDisplayed()
+        compose.onAllNodesWithText("Fixture 4")[0].assertIsDisplayed()
+    }
+
+    @Test fun inTheRowsTheBarStepsAsideAndTheSpotlightNamesTheFocusedCard() {
+        val others = (1..6).map { movie.copy(id = "m$it", name = "Fixture $it", overview = "Story $it. It goes on.", year = 2000 + it) }
+        render(LibraryState(booting = false, session = session, items = others))
+        compose.mainClock.autoAdvance = true
+        val card = compose.onAllNodes(hasClickAction() and hasContentDescription("Fixture 2", substring = true))[0]
+        card.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        compose.waitForIdle()
+        // The hero (Fixture 1) is not repeated, so the first row starts at Fixture 2.
+        capture("rows-720p")
+        compose.onNodeWithText("Story 2. It goes on.").assertIsDisplayed()
+        compose.onNodeWithText("2002", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Requests").assertIsNotDisplayed()
+        // Back returns to the top of Home rather than leaving.
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Play").assertIsFocused()
+        compose.onNodeWithText("Requests").assertIsDisplayed()
+    }
+
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    @Test fun backFromADeepRowReturnsToTheHeroAndTheSpotlightFollowsFocus() {
+        val genres = listOf("Drama", "Thriller", "Action", "Comedy")
+        val others = (1..16).map { movie.copy(id = "m$it", name = "Fixture $it", overview = "Story $it.",
+            genres = listOf(genres[it % 4], genres[(it + 1) % 4]), communityRating = it.toDouble()) }
+        val resumed = others.take(2).map { it.copy(userData = UserData(positionTicks = 30_000_000), runtimeTicks = 900_000_000) }
+        render(LibraryState(booting = false, session = session, items = resumed + others.drop(2), resume = resumed))
+        compose.mainClock.autoAdvance = true
+        fun key(k: Key) { compose.onRoot().performKeyInput { pressKey(k) }; compose.waitForIdle() }
+        compose.onNodeWithText("Play").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        compose.waitForIdle()
+        repeat(5) { key(Key.DirectionDown) }
+        key(Key.DirectionRight)
+        val focused = compose.onNode(isFocused()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first()
+        compose.onNodeWithText(focused.removePrefix("Fixture ").let { "Story $it." }).assertIsDisplayed()
+        capture("rows-deep-720p")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        capture("rows-back-720p")
+        compose.onNodeWithText("Play").assertIsFocused()
+        compose.onNodeWithText("Requests").assertIsDisplayed()
+        // Down from the hero lands in Continue watching, the first row.
+        key(Key.DirectionDown)
+        Assert.assertTrue(compose.onNode(isFocused()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first() in resumed.map { it.playbackTitle })
+    }
+
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    @Test fun afterReturningFromATitleBackStillLeadsToTheHeroAndTheBackdropFollows() {
+        val genres = listOf("Drama", "Thriller", "Action", "Comedy")
+        val others = (1..16).map { movie.copy(id = "m$it", name = "Fixture $it", overview = "Story $it.",
+            genres = listOf(genres[it % 4], genres[(it + 1) % 4]), communityRating = it.toDouble()) }
+        val resumed = others.take(2).map { it.copy(userData = UserData(positionTicks = 30_000_000), runtimeTicks = 900_000_000) }
+        var state by mutableStateOf(LibraryState(booting = false, session = session, items = resumed + others.drop(2), resume = resumed))
+        compose.setContent { StarfishTheme { StarfishContent(state, model) } }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = true
+        fun key(k: Key) { compose.onRoot().performKeyInput { pressKey(k) }; compose.waitForIdle() }
+        fun focusedTitle() = compose.onNode(isFocused()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first()
+        compose.onNodeWithText("Play").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        compose.waitForIdle()
+        repeat(3) { key(Key.DirectionDown) }
+        key(Key.DirectionRight)
+        val opened = focusedTitle()
+        capture("rows-before-open")
+        compose.runOnIdle { state = state.copy(selected = others.first { it.name == opened }) }
+        compose.waitForIdle()
+        compose.runOnIdle { state = state.copy(selected = null) }
+        compose.waitForIdle()
+        capture("rows-returned")
+        Assert.assertEquals(opened, focusedTitle())
+        key(Key.DirectionUp)
+        key(Key.DirectionLeft)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        capture("rows-returned-back")
+        compose.onNodeWithText("Play").assertIsFocused()
+        key(Key.DirectionDown)
+        Assert.assertTrue(focusedTitle() in resumed.map { it.playbackTitle })
     }
 
     @Test fun allNavigationLabelsFitThe720pSafeAreaAndSettingsIsReachable() {
         render(LibraryState(booting = false, session = session, items = listOf(movie)))
         capture("home-720p")
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        listOf("Home", "Search", "My List", "Requests").forEach { label ->
+        listOf("Home", "Search", "Requests").forEach { label ->
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             compose.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             Assert.assertTrue("$label must not wrap, truncate or lose letters", layouts.all { !it.hasVisualOverflow && it.lineCount == 1 })
@@ -102,7 +204,7 @@ class BrowseUxTest {
         render(LibraryState(booting = false, session = session, selected = selected))
         capture("detail-720p")
         compose.onNodeWithText("Resume").assertIsDisplayed().assertIsFocused()
-        compose.onNodeWithText("My List").assertIsDisplayed()
+        compose.onNodeWithText("My List").assertDoesNotExist()
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
         val action = compose.onNodeWithText("Resume").fetchSemanticsNode().boundsInRoot
         Assert.assertTrue("Primary action is outside safe area", action.bottom <= root.bottom - 18)
@@ -118,7 +220,7 @@ class BrowseUxTest {
                 StarfishTheme { StarfishContent(state, model) }
             }
         }
-        for (label in listOf("Play", "My List", "Browse series")) {
+        for (label in listOf("Play", "Browse series")) {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -142,31 +244,25 @@ class BrowseUxTest {
         compose.onNodeWithText("Refresh library").assertIsDisplayed()
     }
 
-    @Test fun aLoadingListDoesNotClaimThatTheViewerHasNoSavedTitles() {
-        render(LibraryState(booting = false, session = session, loading = true))
-        press("My List")
-        capture("list-loading-720p")
-        compose.onNodeWithText("Your list is waiting").assertDoesNotExist()
-        compose.onNodeWithText("Loading your list…").assertIsDisplayed()
-    }
-
     @Test fun changingTheViewerStartsAtHomeInsteadOfRetainingThePreviousTab() {
         var state by mutableStateOf(LibraryState(booting = false, session = session, items = listOf(movie), favorites = listOf(movie)))
         compose.setContent { StarfishTheme { StarfishContent(state, model) } }
-        press("My List")
+        press("Requests")
         compose.runOnIdle { state = state.copy(session = session.copy(userId = "other-viewer")) }
         compose.onNodeWithText("Play").assertIsDisplayed()
         compose.onNodeWithText("Home").assertIsSelected()
     }
 
-    @Test fun heroOffersResumeDirectlyInsteadOfCallingADetailLinkContinueWatching() {
+    @Test fun heroSpotlightsSomethingNewWhileContinueWatchingLeadsTheRows() {
         val episode = movie.copy(id = "episode", type = "Episode", seriesName = "The Last Orbit",
             name = "The Crossing", season = 2, episode = 3, runtimeTicks = 12_000_000_000,
             userData = UserData(positionTicks = 3_000_000_000))
         render(LibraryState(booting = false, session = session, items = listOf(movie), resume = listOf(episode)))
         capture("resume-720p")
-        compose.onNodeWithText("Resume").assertIsDisplayed().assertIsEnabled()
-        compose.onNodeWithContentDescription("More info").assertIsDisplayed()
-        compose.onAllNodesWithText("S2 · E3 · The Crossing")[0].assertIsDisplayed()
+        compose.onNodeWithText("Play").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("More info").assertIsDisplayed()
+        compose.onNodeWithText("Continue watching").assertExists()
+        // Home cards carry no caption; the card still names the episode for accessibility.
+        compose.onNodeWithContentDescription(episode.playbackTitle).assertExists()
     }
 }

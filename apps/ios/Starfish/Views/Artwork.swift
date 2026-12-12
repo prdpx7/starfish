@@ -58,7 +58,7 @@ struct Artwork: View {
             address.path = "/" + address.path + (address.path.isEmpty ? "" : "/") + "Items/\(item.id)/Images/\(backdrop ? "Backdrop/0" : "Primary")"
             address.queryItems = [URLQueryItem(name: "maxWidth", value: backdrop ? "900" : "420"), URLQueryItem(name: "quality", value: "85"), URLQueryItem(name: "tag", value: tag)]
             guard let candidate = address.string, let safe = MediaAccess.shared.url(server: session.server, candidate: candidate), let url = URL(string: safe) else { return }
-            var request = URLRequest(url: url); request.setValue(session.token, forHTTPHeaderField: "X-Emby-Token")
+            var request = URLRequest(url: url); request.setValue("MediaBrowser Client=\"Starfish\", Token=\"\(session.token)\"", forHTTPHeaderField: "Authorization")
             image = await ImageStore.shared.image(request, key: key)
         }
     }

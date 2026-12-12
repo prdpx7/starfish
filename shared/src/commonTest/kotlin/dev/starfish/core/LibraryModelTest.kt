@@ -132,7 +132,7 @@ class LibraryModelTest {
         val detail = summary.copy(overview = "Full details", chapters = listOf(Chapter(200_000_000, "Arrival")))
         val model = owner(block = { request ->
             if (request.url.encodedPath == "/Items/movie") {
-                assertEquals("Overview,Chapters,MediaStreams", request.url.parameters["Fields"])
+                assertEquals("Overview,Chapters,MediaStreams,Genres,People,Taglines", request.url.parameters["Fields"])
                 if (++reads == 1) respond("{}", HttpStatusCode.ServiceUnavailable)
                 else respond(StarfishJson.encodeToString(MediaItem.serializer(), detail), headers = headersOf(HttpHeaders.ContentType, "application/json"))
             } else respond(StarfishJson.encodeToString(ItemPage.serializer(), ItemPage(listOf(summary), 1)), headers = headersOf(HttpHeaders.ContentType, "application/json"))
@@ -232,7 +232,7 @@ class LibraryModelTest {
         assertEquals("viewer", state.session?.userId)
         repeat(3) {
             val request = requests.receive()
-            assertEquals("fixture-token", request.headers["X-Emby-Token"])
+            assertEquals("fixture-token", tokenOf(request.headers["Authorization"]))
             assertEquals("viewer", request.url.parameters["UserId"])
         }
     }
@@ -560,7 +560,7 @@ class LibraryModelTest {
         assertEquals("2", request.url.parameters["Limit"])
         assertEquals(episode.id, request.url.parameters["StartItemId"])
         assertEquals(session.userId, request.url.parameters["UserId"])
-        assertEquals(session.token, request.headers["X-Emby-Token"])
+        assertEquals(session.token, tokenOf(request.headers["Authorization"]))
         assertNull(failed.nextEpisode?.continuation)
         assertTrue(failed.nextEpisode?.error.orEmpty().contains("progress is kept"))
         val playback = failed.playback!!

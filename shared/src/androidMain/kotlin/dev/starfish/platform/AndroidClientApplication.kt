@@ -13,6 +13,7 @@ import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.http.HttpMethod
 import java.io.IOException
 import java.util.UUID
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 
 /** Android adapters shared by the phone and TV; neither application owns service/domain logic. */
@@ -20,6 +21,7 @@ open class AndroidClientApplication : Application(), ImageLoaderFactory {
     protected open val deviceName = "Android phone"
     val transport by lazy {
         OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            .dispatcher(homeServerDispatcher())
             .retryOnConnectionFailure(false).build()
     }
     val client by lazy {
@@ -27,7 +29,7 @@ open class AndroidClientApplication : Application(), ImageLoaderFactory {
             engine {
                 preconfigured = transport
                 // Ktor otherwise re-enables retries after copying the supplied transport.
-                config { retryOnConnectionFailure(false) }
+                config { retryOnConnectionFailure(false); dispatcher(homeServerDispatcher()) }
             }
             starfishDefaults()
             // An idle server connection can close before returning a read. Never retry submissions:
@@ -64,6 +66,12 @@ open class AndroidClientApplication : Application(), ImageLoaderFactory {
                 .maxSizeBytes(64L * 1024 * 1024).build()
         }.crossfade(false).build()
 }
+
+/**
+ * OkHttp allows 5 parallel calls per host name, ignoring the port. A home server usually runs Jellyfin, Seerr,
+ * Radarr and qBittorrent on one address, so the default would queue posters and service reads behind each other.
+ */
+private fun homeServerDispatcher() = Dispatcher().apply { maxRequestsPerHost = 16 }
 
 internal fun profileKey(session: Session) = MetadataPolicy.profileKey(session)
 

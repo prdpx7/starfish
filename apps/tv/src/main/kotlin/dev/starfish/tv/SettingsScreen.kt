@@ -84,7 +84,7 @@ internal fun SettingsScreen(state: LibraryState, model: LibraryModel) {
                     SettingsRow("Clear saved browsing data", null, model::clearMetadataCache, enabled = !state.busy)
                 }
             }
-            item { Note("Clearing affects only data saved on this TV. Your media, My List and watch history stay as they are.") }
+            item { Note("Clearing affects only data saved on this TV. Your media and watch history stay as they are.") }
             if (session.proxyOrigin == null) {
                 item { GroupTitle("Owner tools") }
                 item { TrackingSettings(state, model) }

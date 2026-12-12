@@ -50,6 +50,7 @@ data class RequestStatus(
     val transfer: TransferDetails? = null,
     val steps: List<JourneyStep> = emptyList(),
     val metadataUnavailable: Boolean = false,
+    val seerrDownload: SeerrDownload? = null,
 )
 
 @Serializable data class TransferDetails(
@@ -57,6 +58,16 @@ data class RequestStatus(
     val totalBytes: Long? = null, val remainingBytes: Long? = null,
     val bytesPerSecond: Long? = null, val etaSeconds: Long? = null, val connectedSeeds: Int? = null,
 )
+/**
+ * Seerr's copy of Radarr's queue entry for a request (`media.downloadStatus`). Seerr refreshes it about
+ * once a minute and shows it to the requester, so a viewer sees progress without any Radarr connection.
+ */
+@Serializable data class SeerrDownload(
+    val status: String = "", val size: Long? = null, val sizeLeft: Long? = null, val timeLeft: String? = null,
+    val title: String = "", val downloadId: String? = null,
+) {
+    val percent: Double? get() = size?.takeIf { it > 0 }?.let { total -> sizeLeft?.let { (total - it).toDouble() / total * 100 } }?.coerceIn(0.0, 100.0)
+}
 @Serializable data class JourneyStep(val id: String, val status: String, val detail: String, val checkedAt: Long? = null)
 
 fun RequestStatus.keepTracking(previous: RequestStatus?): RequestStatus {

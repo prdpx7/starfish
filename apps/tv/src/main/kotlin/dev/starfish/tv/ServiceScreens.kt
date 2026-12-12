@@ -93,7 +93,7 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
                 Secondary, R.drawable.ic_player_info)
             BrowseButton("Connect Seerr in Settings", onSettings)
             state.session?.let { session ->
-                BrowseRow("In your library", state.search, session, libraryScroll, "Discover:library", focusTargets, onFocused, model::select)
+                BrowseRow("In your library", state.search, session, libraryScroll, "Discover:library", focusTargets, onFocused, model::select, captions = true)
             }
             if (state.librarySearchError != null) {
                 StatusLine(state.librarySearchError.orEmpty(), StarfishColors.Error, R.drawable.ic_attention)
@@ -111,7 +111,7 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
                     }
                     state.session?.let { session ->
                         if (state.search.isNotEmpty())
-                            BrowseRow(null, state.search, session, libraryScroll, "Discover:library", focusTargets, onFocused, model::select)
+                            BrowseRow(null, state.search, session, libraryScroll, "Discover:library", focusTargets, onFocused, model::select, captions = true)
                     }
                 }
             }
@@ -135,37 +135,19 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
                 Modifier.bleed(RowBleed).then(if (firstCatalog != null) Modifier.focusRestorer(firstCatalog) else Modifier),
                 state = catalogRow,
                 horizontalArrangement = Arrangement.spacedBy(22.dp),
-                contentPadding = PaddingValues(horizontal = RowBleed, vertical = 14.dp),
+                contentPadding = PaddingValues(horizontal = RowBleed, vertical = 20.dp),
             ) {
                 itemsIndexed(catalogItems, key = { _, it -> "${it.type}:${it.id}" }) { index, item ->
                     val target = "Discover:catalog:${item.type}:${item.id}"
-                    PosterCard(
-                        onClick = { model.selectCatalog(item) }, label = item.name,
-                        modifier = Modifier.width(if (compact) 112.dp else 140.dp)
-                            .focusRequester(focusTargets.getOrPut(target) { FocusRequester() })
+                    CatalogPoster(item, compact, { model.selectCatalog(item) },
+                        Modifier.focusRequester(focusTargets.getOrPut(target) { FocusRequester() })
                             .onFocusChanged {
                                 if (it.hasFocus) {
                                     onFocused(target)
                                     // Keep one whole card to the left of focus, never a sliver.
                                     scope.launch { catalogRow.animateScrollToItem(maxOf(0, index - 1)) }
                                 }
-                            },
-                        image = {
-                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(StarfishColors.SurfaceRaised)) {
-                                Text(item.name, fontSize = 16.sp, maxLines = 3, color = StarfishColors.Secondary, modifier = Modifier.padding(12.dp))
-                                if (item.posterPath != null)
-                                    AsyncImage("https://image.tmdb.org/t/p/w342${item.posterPath}", null,
-                                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            }
-                            CatalogBadge(item.status, Modifier.align(Alignment.TopEnd).padding(8.dp))
-                        },
-                    ) { focused ->
-                        Text(item.name, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
-                            color = if (focused) StarfishColors.Ink else StarfishColors.Ink.copy(alpha = .86f),
-                            maxLines = if (compact) 3 else 2, overflow = TextOverflow.Ellipsis)
-                        Text(listOf(item.year, if (item.type == "tv") "Series" else "Movie").filter { it.isNotBlank() }.joinToString(" · "),
-                            color = Secondary, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
-                    }
+                            })
                 }
             }
             if (!state.searching && state.catalog.isEmpty() && state.catalogError == null) {
@@ -178,6 +160,30 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
                 BrowseButton("Check catalog again", { model.discover(state.query, force = true) })
             }
         }
+    }
+}
+
+/** A Seerr (TMDB) title as a poster card with its request status; opens the title's request page. */
+@Composable
+internal fun CatalogPoster(item: CatalogTitle, compact: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    PosterCard(
+        onClick = onClick, label = item.name,
+        modifier = modifier.width(if (compact) 112.dp else 140.dp),
+        image = {
+            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(StarfishColors.SurfaceRaised)) {
+                Text(item.name, fontSize = 16.sp, maxLines = 3, color = StarfishColors.Secondary, modifier = Modifier.padding(12.dp))
+                if (item.posterPath != null)
+                    AsyncImage("https://image.tmdb.org/t/p/w342${item.posterPath}", null,
+                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            CatalogBadge(item.status, Modifier.align(Alignment.TopEnd).padding(8.dp))
+        },
+    ) { focused ->
+        Text(item.name, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+            color = if (focused) StarfishColors.Ink else StarfishColors.Ink.copy(alpha = .86f),
+            maxLines = if (compact) 3 else 2, overflow = TextOverflow.Ellipsis)
+        Text(listOf(item.year, if (item.type == "tv") "Series" else "Movie").filter { it.isNotBlank() }.joinToString(" · "),
+            color = Secondary, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -211,8 +217,10 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
     val firstProfileFocus = remember(title.id) { FocusRequester() }
     val compact = LocalConfiguration.current.screenHeightDp < 400
     BackHandler { model.selectCatalog(null) }
-    // Land on the main action once availability is known; Back is one press up.
-    LaunchedEffect(title.id, title.availability) {
+    // Land on the main action once availability is known; Back is one press up. The request button is
+    // disabled while versions load, so try again when loading ends instead of settling on Back.
+    LaunchedEffect(title.id, title.availability, profilesLoading) {
+        if (profilesLoading) return@LaunchedEffect
         withFrameNanos {}
         if (runCatching { primaryFocus.requestFocus() }.isFailure) runCatching { backFocus.requestFocus() }
     }
@@ -291,7 +299,8 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
                                 }
                             }
                         }
-                    } else {
+                    } else if (profiles?.isEmpty() != true) {
+                        // An empty list means this viewer has no version choice; the request uses the server default.
                         item { Text("Choose a version", color = Secondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                         item {
                             when {
@@ -672,6 +681,7 @@ private fun LazyListScope.releaseChoices(
     items(search.candidates, key = { "${it.fromRadarr}:${it.indexerId}:${it.guid}" }) { candidate ->
         val claims = titleLanguageClaims(candidate.title)
         val facts = listOfNotNull(
+            releaseQualityLabel(candidate),
             candidate.size?.takeIf { it > 0 }?.let(::transferBytes),
             candidate.seeders?.let { "$it seed${if (it == 1) "" else "s"}" },
             candidate.indexer.takeIf { it.isNotBlank() },

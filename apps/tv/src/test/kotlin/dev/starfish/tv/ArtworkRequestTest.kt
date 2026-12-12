@@ -34,8 +34,8 @@ class ArtworkRequestTest {
         val first = request(episode)!!
         val rotated = request(episode, viewer = session.copy(token = "rotated-fixture-token"))!!
         val other = request(episode, viewer = session.copy(userId = "other-viewer"))!!
-        assertEquals("fixture-token", first.headers["X-Emby-Token"])
-        assertEquals("rotated-fixture-token", rotated.headers["X-Emby-Token"])
+        assertEquals("fixture-token", tokenOf(first.headers["Authorization"]))
+        assertEquals("rotated-fixture-token", tokenOf(rotated.headers["Authorization"]))
         assertFalse(first.data.toString().contains(session.token))
         assertFalse(first.diskCacheKey!!.contains(session.token))
         assertEquals(first.diskCacheKey, rotated.diskCacheKey)

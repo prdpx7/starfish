@@ -48,7 +48,7 @@ class ArtworkPresentationTest {
         loader = ImageLoader.Builder(compose.activity).components {
             add(Interceptor { chain ->
                 check(chain.request.data.toString().startsWith("https://fixture.invalid/"))
-                check(chain.request.headers["X-Emby-Token"] == session.token)
+                check(tokenOf(chain.request.headers["Authorization"]) == session.token)
                 delivered.set(true)
                 SuccessResult(BitmapDrawable(compose.activity.resources, image), chain.request, DataSource.MEMORY)
             })

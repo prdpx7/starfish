@@ -11,6 +11,9 @@ import kotlinx.serialization.encodeToString
 
 data class SignInHint(val server: String, val userName: String, val seerrUrl: String?)
 
+data class RelatedTitles(val itemId: String, val library: List<MediaItem> = emptyList(),
+    val requestable: List<CatalogTitle> = emptyList())
+
 @Serializable
 private data class LibraryCache(
     val items: List<MediaItem>,
@@ -53,6 +56,8 @@ data class LibraryState(
     val error: String? = null,
     val cached: Boolean = false,
     val selected: MediaItem? = null,
+    /** "More like this" for [selected]: Jellyfin's similar library titles and Seerr's related titles to request. */
+    val related: RelatedTitles? = null,
     val series: SeriesDetails? = null,
     val playback: Playback? = null,
     val playbackEnded: Boolean = false,
@@ -460,9 +465,42 @@ open class LibraryModel(
             }
     }
 
+    private var relatedJob: Job? = null
+
+    private suspend fun <T> quietly(block: suspend () -> T): T? = try { block() } catch (e: Exception) {
+        e.rethrowIfCancelled(); null
+    }
+
+    /**
+     * Both lists load beside the title details and never block or fail them: Jellyfin's similar titles at once,
+     * Seerr's related titles once the TMDB id is known (list rows do not carry it).
+     */
+    private fun loadRelated(session: Session, item: MediaItem, detail: Deferred<MediaItem?>) {
+        relatedJob?.cancel()
+        if (item.type !in setOf("Movie", "Series")) return
+        relatedJob = viewModelScope.launch(Dispatchers.IO) {
+            fun publish(change: (RelatedTitles) -> RelatedTitles) = mutable.update {
+                if (it.session == session && it.selected?.id == item.id)
+                    it.copy(related = change(it.related?.takeIf { r -> r.itemId == item.id } ?: RelatedTitles(item.id))) else it
+            }
+            coroutineScope {
+                launch {
+                    val library = quietly { api.similar(session, item.id) }.orEmpty().filter { it.id != item.id }
+                    publish { it.copy(library = library) }
+                }
+                if (session.seerrConnected) launch {
+                    val tmdb = (item.providerIds["Tmdb"] ?: detail.await()?.providerIds?.get("Tmdb"))?.toIntOrNull() ?: return@launch
+                    val requestable = quietly { seerr.recommendations(session, if (item.type == "Series") "tv" else "movie", tmdb) }.orEmpty()
+                    publish { it.copy(requestable = requestable) }
+                }
+            }
+        }
+    }
+
     fun select(item: MediaItem?) {
         if (item == null) cancelPendingPlayback()
         detailJob?.cancel()
+        if (item == null || item.id != mutable.value.related?.itemId) { relatedJob?.cancel(); mutable.update { it.copy(related = null) } }
         mutable.update {
             it.copy(
                 selected = item,
@@ -474,10 +512,12 @@ open class LibraryModel(
         }
         if (item == null) return
         val session = mutable.value.session ?: return
+        val fetched = CompletableDeferred<MediaItem?>()
+        if (mutable.value.related?.itemId != item.id) loadRelated(session, item, fetched)
         detailJob = viewModelScope.launch(Dispatchers.IO) {
-            if (item.type == "Series") loadSeries(session, item)
+            if (item.type == "Series") { fetched.complete(null); loadSeries(session, item) }
             else try {
-                val detail = api.item(session, item.id)
+                val detail = api.item(session, item.id).also { fetched.complete(it) }
                 check(detail.id == item.id)
                 ensureActive()
                 mutable.update {
@@ -489,6 +529,7 @@ open class LibraryModel(
                     } else it
                 }
             } catch (e: Exception) {
+                fetched.complete(null)
                 e.rethrowIfCancelled()
                 mutable.update {
                     if (it.session == session && it.selected?.id == item.id)
@@ -1193,11 +1234,23 @@ open class LibraryModel(
                 val response = seerr.ownedRequest(s, request.id)
                 val fresh = if (response.metadataUnavailable) response.copy(title = request.title, overview = request.overview,
                     posterPath = request.posterPath, imdbId = request.imdbId) else response
-                val observed = app.tracking.observe(s, fresh, previous, app.clock.epochMillis())
-                val title = CatalogTitle(observed.mediaId, observed.title, observed.mediaType,
-                    tvdbId = observed.tvdbId, mappedLibraryId = observed.mappedLibraryId, imdbId = observed.imdbId)
-                val library = if (observed.stage in setOf("requested", "acquiring", "available_unconfirmed", "scanning"))
-                    app.availability.check(s, title, observed.is4k) else null
+                val checked = setOf("requested", "acquiring", "available_unconfirmed", "scanning")
+                fun libraryTitle(r: RequestStatus) = CatalogTitle(r.mediaId, r.title, r.mediaType,
+                    tvdbId = r.tvdbId, mappedLibraryId = r.mappedLibraryId, imdbId = r.imdbId)
+                val (observed, library) = supervisorScope {
+                    // The Jellyfin check needs only Seerr's identity, so it runs alongside the download tracking.
+                    // A placeholder title would search by the wrong name; then it waits for Radarr's title.
+                    val early = if (fresh.stage in checked && !fresh.metadataUnavailable)
+                        async { app.availability.check(s, libraryTitle(fresh), fresh.is4k) } else null
+                    val observed = try { app.tracking.observe(s, fresh, previous, app.clock.epochMillis()) }
+                        catch (e: Exception) { early?.cancel(); throw e }
+                    val library = when {
+                        observed.stage !in checked -> { early?.cancel(); null }
+                        early != null -> early.await()
+                        else -> app.availability.check(s, libraryTitle(observed), observed.is4k)
+                    }
+                    observed to library
+                }
                 val match = library?.match
                 val confirmed = if (observed.mediaType == "movie" && match?.sourceId != null)
                     observed.copy(stage = "ready", jellyfinItemId = match.itemId, jellyfinSourceId = match.sourceId,
@@ -1247,16 +1300,14 @@ open class LibraryModel(
                 val movie = app.backends.movie(radarr, request.mediaId) ?: error("Radarr has not listed this movie yet.")
                 // Radarr's results first: choosing one keeps Radarr in charge of tracking and import.
                 val own = app.backends.radarrReleases(radarr, movie.id)
-                    .sortedWith(compareByDescending<ReleaseCandidate> { it.approved }.thenByDescending { it.seeders ?: -1 })
                 val query = releaseQuery(request.title)
                 val wide = if (canSearchWidely(session)) app.backends.searchReleases(session.prowlarr!!, query)
                     .filter { matchesRequestedTitle(request.title, it.title) }
-                    .filterNot { candidate -> own.any { it.title.equals(candidate.title, true) } }
-                    .sortedByDescending { it.seeders ?: -1 } else emptyList()
+                    .filterNot { candidate -> own.any { it.title.equals(candidate.title, true) } } else emptyList()
                 ensureActive()
                 if (isCurrent(session)) mutable.update {
                     if (it.request?.id == request.id) it.copy(releaseSearch = ReleaseSearch(request.id, query,
-                        (own + wide).take(40), app.clock.epochMillis())) else it
+                        rankReleases(own + wide).take(40), app.clock.epochMillis())) else it
                 }
             } catch (e: Exception) {
                 e.rethrowIfCancelled()

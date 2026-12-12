@@ -23,7 +23,7 @@ class RequestTrackingTest {
         var logins = 0
         var torrentReads = 0
         val client = HttpClient(MockEngine { r ->
-            assertNull(r.headers["X-Emby-Token"])
+            assertNull(tokenOf(r.headers["Authorization"]))
             assertNull(r.headers[HttpHeaders.Authorization])
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             when (r.url.host) {
@@ -143,6 +143,63 @@ class RequestTrackingTest {
             assertEquals("acquiring", result.stage)
             assertEquals("not_configured", result.steps[1].status)
             assertEquals(0, f.logins)
+        } finally { f.client.close() }
+    }
+
+    @Test fun viewerWithoutRadarrSeesProgressSeerrCopiedFromTheQueue() = runTest {
+        val f = Fixture()
+        try {
+            val download = SeerrDownload("downloading", size = 2_000, sizeLeft = 500, timeLeft = "00:01:30",
+                title = "Fixture.Documentary.2008.1080p", downloadId = hash.uppercase())
+            val result = RequestTracking(BackendClients(f.client))
+                .observe(s.copy(radarr = null, downloader = null), request.copy(seerrDownload = download), null, 1000)
+            assertEquals("downloading", result.stage)
+            assertEquals(75.0, result.percent)
+            assertEquals(90L, result.transfer?.etaSeconds)
+            assertNull(result.transfer?.bytesPerSecond, "Seerr reports no speed; it must stay unknown")
+            assertEquals("active", result.steps[3].status)
+            assertTrue("Fixture.Documentary.2008.1080p" in result.steps[2].detail)
+            assertEquals(0, f.logins)
+        } finally { f.client.close() }
+    }
+
+    @Test fun completedSeerrDownloadStillWaitsForImport() = runTest {
+        val f = Fixture()
+        try {
+            val result = RequestTracking(BackendClients(f.client)).observe(s.copy(radarr = null, downloader = null),
+                request.copy(seerrDownload = SeerrDownload("completed", size = 2_000, sizeLeft = 0)), null, 1000)
+            assertEquals("importing", result.stage)
+            assertEquals("active", result.steps[4].status)
+            assertEquals("waiting", result.steps[5].status)
+        } finally { f.client.close() }
+    }
+
+    @Test fun aRemovedDownloadClearsOldProgressSoAnotherReleaseCanBeChosen() = runTest {
+        val f = Fixture().apply { emptyQueue = true }
+        try {
+            val viewer = s.copy(downloader = null)
+            val earlier = request.copy(stage = "downloading", percent = 0.0,
+                transfer = TransferDetails(hash, "warning", 500, 2_000, 2_000))
+            val result = RequestTracking(BackendClients(f.client)).observe(viewer, request, earlier, 1000)
+            assertNull(result.transfer, "A download that left Radarr's queue must not keep showing progress")
+            assertNull(result.percent)
+            assertEquals("acquiring", result.stage)
+            assertEquals("unavailable", result.steps[3].status)
+            // These are the conditions under which the journey offers "Find other releases".
+            assertTrue(result.stage in setOf("requested", "acquiring") && result.transfer == null)
+        } finally { f.client.close() }
+    }
+
+    @Test fun anImportedMovieDropsTheLastDownloadPercentage() = runTest {
+        val f = Fixture().apply { hasFile = true; emptyQueue = true }
+        try {
+            val earlier = request.copy(stage = "downloading", percent = 54.0, transfer = TransferDetails(hash, "downloading", 500, 2_000, 900))
+            val result = RequestTracking(BackendClients(f.client)).observe(s.copy(downloader = null), request, earlier, 1000)
+            assertEquals("scanning", result.stage)
+            assertNull(result.percent, "A finished import must not keep showing 54% downloaded")
+            assertNull(result.transfer)
+            assertEquals("done", result.steps[3].status)
+            assertEquals("waiting", result.steps[5].status, "Jellyfin availability is still checked separately")
         } finally { f.client.close() }
     }
 }

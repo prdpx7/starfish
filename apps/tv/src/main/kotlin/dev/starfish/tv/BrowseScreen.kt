@@ -9,14 +9,20 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -36,24 +42,68 @@ import kotlinx.coroutines.launch
 private val Secondary = StarfishColors.Secondary
 private val Canvas = StarfishColors.Canvas
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+/**
+ * Home works like a streaming service's: at the top, a hero with the navigation bar. Moving into the rows hides
+ * both; a spotlight panel then names the focused title, its artwork fills the background, and the focused row
+ * always sits at the same height just below the panel, so the eye never has to hunt for focus.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun BrowseScreen(state: LibraryState, model: LibraryModel, page: String,
     focusTargets: MutableMap<String, FocusRequester>, onFocused: (String) -> Unit, onDiscover: () -> Unit, onHome: () -> Unit = {},
-    onHeroVisible: (Boolean) -> Unit = {}) {
+    onRowsMode: (Boolean) -> Unit = {}, onSpotlight: (MediaItem?) -> Unit = {}) {
     val session = state.session ?: return
     val home = page == "Home"
     val titles = if (home) state.items else state.favorites
     val column = rememberLazyListState()
     val library = rememberLazyListState()
     val resume = rememberLazyListState()
-    val margin = with(LocalDensity.current) { 6.dp.toPx() }
+    val featured = if (home) homeFeatured(titles, state.resume) else null
+    val shelves = remember(titles, state.resume, featured?.id) { homeShelves(titles, state.resume, featured) }
+    // Each row keeps its own scroll position across recomposition and return from a title.
+    val shelfScroll = remember { mutableMapOf<String, LazyListState>() }
+    val density = LocalDensity.current
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val compact = screenHeight < 400
+    val margin = with(density) { 6.dp.toPx() }
     val focusScroll = remember(margin) { TvSafeBringIntoViewSpec(margin) }
-    val heroShown by remember { derivedStateOf { column.layoutInfo.visibleItemsInfo.any { it.key == "hero" } } }
-    LaunchedEffect(heroShown) { onHeroVisible(heroShown) }
-    CompositionLocalProvider(LocalBringIntoViewSpec provides focusScroll) {
+
+    // Which row holds focus; null while focus is on the hero. Saved so returning from a title keeps the layout.
+    var focusedRow by rememberSaveable { mutableStateOf<String?>(null) }
+    var focusedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val rowOrder = remember(state.resume.isNotEmpty(), shelves) {
+        listOfNotNull("resume".takeIf { state.resume.isNotEmpty() }) + shelves.map { it.key } }
+    val rows = home && focusedRow != null
+    // Resume entries win over shelf copies of the same title, as they carry the latest position.
+    val byId = remember(state.resume, shelves) { (shelves.flatMap { it.items } + state.resume).associateBy { it.id } }
+    val focused = if (rows) byId[focusedId] else null
+    LaunchedEffect(rows) { onRowsMode(rows) }
+    // The picture follows focus after a short pause, so a quick run along a row does not load every backdrop.
+    val spotlight = focused ?: featured
+    LaunchedEffect(spotlight?.id) { if (rows) kotlinx.coroutines.delay(380); onSpotlight(spotlight) }
+
+    val panel = (screenHeight * if (compact) .34f else .38f).dp
+    // The focused card's top sits below the panel by the row's title and focus room (see BrowseRow).
+    val pivot = with(density) { (panel + 50.dp).toPx() }
+    val pinned = remember { PivotBringIntoViewSpec(focusScroll) }
+    pinned.pivot = if (rows) pivot else null
+    fun rowFocused(row: String, item: MediaItem) { pinned.pivot = pivot; focusedRow = row; focusedId = item.id }
+
+    // Back from the rows returns to the top of Home, as on other TV apps; Back there leaves as usual.
+    val backScope = rememberCoroutineScope()
+    androidx.activity.compose.BackHandler(enabled = rows) {
+        backScope.launch {
+            column.animateScrollToItem(0)
+            withFrameNanos {}
+            val target = focusTargets["Home:hero:${featured?.id}"]
+            if (target == null || runCatching { target.requestFocus() }.isFailure) { focusedRow = null; focusedId = null }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides if (home) pinned else focusScroll) {
         LazyColumn(Modifier.testTag("browse:$page"), state = column,
-            verticalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(bottom = if (home) (screenHeight * .5f).dp else 32.dp)) {
             if (!home) item(key = "heading") { Text("My List", fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp) }
             if (state.error != null && titles.isNotEmpty()) item(key = "error") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -65,32 +115,51 @@ internal fun BrowseScreen(state: LibraryState, model: LibraryModel, page: String
                 Text("Saved library${state.cachedAt?.let { " · checked ${metadataTime(it)}" }.orEmpty()}", color = Secondary, fontSize = 14.sp)
             }
             if (home) {
-                val featured = state.resume.firstOrNull() ?: titles.firstOrNull()
                 if (featured != null) item(key = "hero") {
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides focusScroll) {
                     val key = "Home:hero:${featured.id}"
                     val heroScope = rememberCoroutineScope()
                     val heroView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
                     // Focus bring-into-view only reveals the button; also request the whole hero (title and
                     // synopsis). A separate scroll call would be cancelled by the focus scroll; this request is
                     // satisfied together with it.
-                    fun showHero() { heroScope.launch { heroView.bringIntoView() } }
-                    Box(Modifier.bringIntoViewRequester(heroView)) {
-                    FeaturedTitle(featured, state.busy,
-                        Modifier.focusRequester(focusTargets.getOrPut(key) { FocusRequester() })
+                    fun showHero() { pinned.pivot = null; focusedRow = null; focusedId = null; heroScope.launch { heroView.bringIntoView() } }
+                    // Coming up from the rows lands on the main action, not whichever button is nearest the card.
+                    val primary = focusTargets.getOrPut(key) { FocusRequester() }
+                    val info = focusTargets.getOrPut("$key:info") { FocusRequester() }
+                    val infoOnly = state.busy || (featured.type != "Series" && featured.location in setOf("Virtual", "Offline"))
+                    val shown by androidx.compose.animation.core.animateFloatAsState(if (rows) 0f else 1f, label = "hero")
+                    Box(Modifier.bringIntoViewRequester(heroView).graphicsLayer { alpha = shown }
+                        .focusProperties { enter = { if (infoOnly) info else primary } }.focusGroup()) {
+                    FeaturedTitle(featured, session, state.busy,
+                        Modifier.focusRequester(primary)
                             .onFocusChanged { if (it.isFocused) { onFocused(key); showHero() } },
-                        secondaryModifier = Modifier.focusRequester(focusTargets.getOrPut("$key:info") { FocusRequester() })
+                        secondaryModifier = Modifier.focusRequester(info)
                             .onFocusChanged { if (it.isFocused) { onFocused("$key:info"); showHero() } },
-                        listModifier = Modifier.onFocusChanged { if (it.isFocused) showHero() },
                         onPlay = { if (featured.type == "Series") model.select(featured) else model.play(featured) },
-                        onOpen = { model.select(featured) }, onList = { model.toggleFavorite(featured) })
+                        onOpen = { model.select(featured) })
+                    }
                     }
                 }
                 if (state.resume.isNotEmpty()) item(key = "resume") {
-                    BrowseRow("Continue watching", state.resume, session, resume, "Home:resume", focusTargets, onFocused, model::select)
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides focusScroll) {
+                        RowShade(rows && rowOrder.indexOf(focusedRow) > rowOrder.indexOf("resume")) {
+                            BrowseRow("Continue watching", state.resume, session, resume, "Home:resume", focusTargets, onFocused, model::select,
+                                onFocusItem = { rowFocused("resume", it) })
+                        }
+                    }
                 }
             }
-            if (titles.isNotEmpty()) item(key = "library") {
-                BrowseRow(if (home) "Recently added" else null, titles, session, library, "$page:library", focusTargets, onFocused, model::select)
+            if (home) for (shelf in shelves) item(key = shelf.key) {
+                CompositionLocalProvider(LocalBringIntoViewSpec provides focusScroll) {
+                    RowShade(rows && rowOrder.indexOf(focusedRow) > rowOrder.indexOf(shelf.key)) {
+                        BrowseRow(shelf.title, shelf.items, session, shelfScroll.getOrPut(shelf.key) { LazyListState() },
+                            "Home:${shelf.key}", focusTargets, onFocused, model::select, onFocusItem = { rowFocused(shelf.key, it) })
+                    }
+                }
+            }
+            if (!home && titles.isNotEmpty()) item(key = "library") {
+                BrowseRow(null, titles, session, library, "$page:library", focusTargets, onFocused, model::select, captions = true)
             }
             if (state.loading && titles.isEmpty()) item(key = "loading") {
                 Text(if (home) "Loading your library…" else "Loading your list…", color = Secondary, fontSize = 18.sp, modifier = Modifier.padding(vertical = 24.dp))
@@ -108,35 +177,93 @@ internal fun BrowseScreen(state: LibraryState, model: LibraryModel, page: String
                 }
             }
             if (home && titles.size < minOf(state.total, 200)) item(key = "more") {
-                BrowseButton(if (state.loading) "Loading…" else "More titles", model::loadMore, enabled = !state.loading)
+                CompositionLocalProvider(LocalBringIntoViewSpec provides focusScroll) {
+                    BrowseButton(if (state.loading) "Loading…" else "More titles", model::loadMore, enabled = !state.loading)
+                }
             }
             if (home && titles.size >= 200 && state.total > 200) item(key = "search") {
-                BrowseButton("Search the rest of your library", onDiscover)
+                CompositionLocalProvider(LocalBringIntoViewSpec provides focusScroll) {
+                    BrowseButton("Search the rest of your library", onDiscover)
+                }
+            }
+        }
+        }
+        if (home) {
+            val shown by androidx.compose.animation.core.animateFloatAsState(if (focused != null) 1f else 0f, label = "spotlight")
+            // Keep the last title on screen while the panel fades out.
+            val last = remember { arrayOfNulls<MediaItem>(1) }
+            if (focused != null) last[0] = focused
+            last[0]?.takeIf { shown > 0f }?.let { item ->
+                Spotlight(item, session, compact, Modifier.height(panel).graphicsLayer { alpha = shown })
             }
         }
     }
 }
 
+/** A row above the focused one fades away under the spotlight panel; it stays in place so Up still reaches it. */
 @Composable
-private fun FeaturedTitle(item: MediaItem, busy: Boolean, primaryModifier: Modifier,
-    secondaryModifier: Modifier, listModifier: Modifier, onPlay: () -> Unit, onOpen: () -> Unit, onList: () -> Unit) {
+private fun RowShade(hidden: Boolean, content: @Composable () -> Unit) {
+    val alpha by androidx.compose.animation.core.animateFloatAsState(if (hidden) 0f else 1f, label = "row")
+    Box(Modifier.graphicsLayer { this.alpha = alpha; compositingStrategy = CompositingStrategy.ModulateAlpha }) { content() }
+}
+
+/** What the focused card is: its logo, the facts that decide a pick, and a synopsis that ends on a sentence. */
+@Composable
+private fun Spotlight(item: MediaItem, session: Session, compact: Boolean, modifier: Modifier) {
+    Column(modifier.fillMaxWidth(if (compact) .8f else .52f).padding(top = if (compact) 4.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) {
+        TitleIdentity(item, session, compact, height = if (compact) 44.dp else 72.dp, maxWidth = 320.dp,
+            textSize = if (compact) 24.sp else 36.sp)
+        val facts = spotlightFacts(item)
+        if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), color = StarfishColors.Secondary, fontSize = 15.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (item.overview.isNotBlank()) Text(briefOverview(item.overview, if (compact) 110 else 160),
+            color = StarfishColors.Ink.copy(alpha = .84f), fontSize = 16.sp, lineHeight = 23.sp,
+            maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Year, length or time left, age rating, score and the first genres, in the order people scan them. */
+internal fun spotlightFacts(item: MediaItem): List<String> = buildList {
+    if (item.type == "Episode") listOf(item.episodeLabel(), item.name).filter(String::isNotBlank).joinToString(" · ").takeIf(String::isNotBlank)?.let(::add)
+    item.year?.let { add(it.toString()) }
+    (item.timeLeft()?.takeIf { item.progress > 0 } ?: item.runtimeLabel())?.let(::add)
+    if (item.type == "Series") add("Series")
+    item.officialRating?.takeIf(String::isNotBlank)?.let(::add)
+    item.communityRating?.takeIf { it > 0 }?.let { add("★ " + String.format(java.util.Locale.ROOT, "%.1f", it)) }
+    item.genres.take(2).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ") { g -> if (g == "Science Fiction") "Sci-fi" else g }) }
+}
+
+/**
+ * Pins a focused card at [pivot] pixels from the top of Home's list. With no pivot (focus on the hero),
+ * it falls back to [fallback], which only scrolls far enough to show what gained focus.
+ */
+internal class PivotBringIntoViewSpec(private val fallback: androidx.compose.foundation.gestures.BringIntoViewSpec) :
+    androidx.compose.foundation.gestures.BringIntoViewSpec {
+    var pivot: Float? = null
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+        pivot?.let { offset - it } ?: fallback.calculateScrollDistance(offset, size, containerSize)
+}
+
+@Composable
+private fun FeaturedTitle(item: MediaItem, session: Session, busy: Boolean, primaryModifier: Modifier,
+    secondaryModifier: Modifier, onPlay: () -> Unit, onOpen: () -> Unit) {
     val compact = LocalConfiguration.current.screenHeightDp < 400
     // The artwork is drawn full-bleed behind the whole page by the shell; this is only the copy.
     Column(Modifier.fillMaxWidth(if (compact) .9f else .56f).heightIn(min = if (compact) 180.dp else 240.dp)
         .padding(top = if (compact) 8.dp else 24.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp, Alignment.Bottom)) {
-        Eyebrow(if (item.resumeTicks > 0) "Continue watching" else "In your library")
-        Text(item.title, fontSize = if (compact) 32.sp else 46.sp, lineHeight = if (compact) 36.sp else 50.sp,
-            fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Eyebrow(if (item.resumeTicks > 0) "Continue watching" else if (item.userData.played) "In your library"
+            else addedLabel(item.dateCreated, System.currentTimeMillis()) ?: "New in your library")
+        TitleIdentity(item, session, compact)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            val metadata = if (item.type == "Episode") listOf(item.episodeLabel(), item.name).filter(String::isNotBlank)
-                else listOfNotNull(item.year?.toString(), item.runtimeLabel(), if (item.type == "Series") "Series" else null)
-            if (metadata.isNotEmpty()) Text(metadata.joinToString(" · "), color = StarfishColors.Secondary, fontSize = 16.sp,
+            val metadata = spotlightFacts(item)
+            if (metadata.isNotEmpty()) Text(metadata.joinToString("  ·  "), color = StarfishColors.Secondary, fontSize = 16.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (item.audioLanguages.size > 1) Badge(item.audioLanguages.joinToString(" · ") { languageName(it) })
         }
-        if (!compact && item.overview.isNotBlank()) Text(item.overview, color = StarfishColors.Ink.copy(alpha = .82f),
-            fontSize = 17.sp, lineHeight = 25.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (!compact && item.overview.isNotBlank()) Text(briefOverview(item.overview, 170), color = StarfishColors.Ink.copy(alpha = .82f),
+            fontSize = 17.sp, lineHeight = 25.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(top = 6.dp)) {
             val available = item.type == "Series" || item.location !in setOf("Virtual", "Offline")
@@ -145,68 +272,144 @@ private fun FeaturedTitle(item: MediaItem, busy: Boolean, primaryModifier: Modif
                 onPlay, primaryModifier, enabled = !busy && available, primary = true,
                 icon = if (available && item.type != "Series") R.drawable.ic_player_play else null,
                 progress = if (resuming) item.progress else null, detail = if (resuming) item.timeLeft() else null)
-            if (item.type != "Episode") RoundButton(if (item.userData.favorite) R.drawable.ic_check else R.drawable.ic_plus,
-                if (item.userData.favorite) "In My List" else "Add to My List", onList, listModifier, enabled = !busy)
-            RoundButton(R.drawable.ic_player_info, "More info", onOpen, secondaryModifier)
+            BrowseButton("More info", onOpen, secondaryModifier, icon = R.drawable.ic_player_info)
         }
     }
 }
 
-/** Full-bleed artwork behind Home. It recedes once the featured title scrolls away. */
+/**
+ * Full-bleed artwork behind Home: the hero's, then whichever title the rows spotlight. A new picture fades in
+ * over the old one. The left and bottom are darkened so text and rows stay readable on any artwork.
+ */
 @Composable
-internal fun HomeBackdrop(item: MediaItem, session: Session, prominent: Boolean) {
-    val alpha by androidx.compose.animation.core.animateFloatAsState(if (prominent) 1f else .22f, label = "backdrop")
-    val imageWidth = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }.coerceAtMost(1920)
-    Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }) {
-        Artwork(item, session, backdrop = true, imageWidth = imageWidth, alignment = Alignment.TopEnd,
-            modifier = Modifier.fillMaxWidth(.78f).fillMaxHeight(.9f).align(Alignment.TopEnd))
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-            .2f to Canvas, .42f to Canvas.copy(alpha = .78f), .72f to Canvas.copy(alpha = .1f), 1f to Color.Transparent)))
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-            0f to Canvas.copy(alpha = .55f), .16f to Color.Transparent, .5f to Color.Transparent, .86f to Canvas)))
+internal fun HomeBackdrop(item: MediaItem, session: Session) {
+    // Requested at the width it is drawn: the right 78% of the screen.
+    val imageWidth = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp * BackdropWidth).dp.roundToPx() }
+        .coerceAtMost(1920)
+    Box(Modifier.fillMaxSize()) {
+        // The scrims cover only the picture's frame; the page around it is already canvas. The frame is kept as
+        // one cached layer, so while focus moves and rows scroll each frame draws one texture instead of the
+        // picture plus two full gradients. It is redrawn only when the picture changes.
+        Box(Modifier.fillMaxWidth(BackdropWidth).fillMaxHeight(BackdropHeight).align(Alignment.TopEnd)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithCache {
+                // The same stops as full-screen gradients, mapped into this frame (left edge at 22% of the screen,
+                // bottom at 90%).
+                val across = Brush.horizontalGradient(0f to Canvas.copy(alpha = .98f), .256f to Canvas.copy(alpha = .8f),
+                    .641f to Canvas.copy(alpha = .12f), 1f to Color.Transparent)
+                val down = Brush.verticalGradient(0f to Canvas.copy(alpha = .55f), .178f to Color.Transparent,
+                    .556f to Color.Transparent, .956f to Canvas)
+                onDrawWithContent { drawContent(); drawRect(across); drawRect(down) }
+            }) {
+            androidx.compose.animation.Crossfade(item, label = "backdrop",
+                animationSpec = androidx.compose.animation.core.tween(450)) { shown ->
+                StageArt(shown, session, imageWidth, Modifier.fillMaxSize())
+            }
+        }
     }
 }
 
+private const val BackdropWidth = .78f
+private const val BackdropHeight = .9f
+
 @Composable
 internal fun BrowseRow(title: String?, items: List<MediaItem>, session: Session, scroll: androidx.compose.foundation.lazy.LazyListState,
-    prefix: String, targets: MutableMap<String, FocusRequester>, onFocused: (String) -> Unit, onOpen: (MediaItem) -> Unit) {
+    prefix: String, targets: MutableMap<String, FocusRequester>, onFocused: (String) -> Unit, onOpen: (MediaItem) -> Unit,
+    onFocusItem: (MediaItem) -> Unit = {}, captions: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (title != null) SectionTitle(title)
-        val first = items.firstOrNull()?.let { targets.getOrPut("$prefix:${it.id}") { FocusRequester() } }
         // Room around each card for its focus lift and shadow; the bleed keeps the first card aligned with titles.
-        LazyRow(Modifier.testTag(prefix).bleed(RowBleed).then(if (first != null) Modifier.focusRestorer(first) else Modifier.focusRestorer()),
-            state = scroll, contentPadding = PaddingValues(horizontal = RowBleed, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+        // The row remembers its last card. No fallback: a fallback would also override a direct request for a
+        // particular card, such as returning to the title just closed.
+        LazyRow(Modifier.testTag(prefix).bleed(RowBleed).focusRestorer(),
+            state = scroll, contentPadding = PaddingValues(horizontal = RowBleed, vertical = 20.dp),
+            // A gap as wide as the bleed puts the card left of the first whole one fully out of view, never a sliver.
+            horizontalArrangement = Arrangement.spacedBy(RowBleed)) {
             itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
                 val key = "$prefix:${item.id}"
                 val rowScope = rememberCoroutineScope()
                 val compact = LocalConfiguration.current.screenHeightDp < 400
-                val episodeRow = prefix == "Home:resume"
-                PosterCard(onClick = { onOpen(item) }, label = item.playbackTitle, modifier = Modifier.width(
-                    if (episodeRow) { if (compact) 208.dp else 260.dp } else if (compact) 112.dp else 140.dp)
+                val wide = prefix == "Home:resume"
+                val width = if (wide) { if (compact) 200.dp else 260.dp } else if (compact) 112.dp else 140.dp
+                // Artwork is requested at the card's focused size: sharp when lifted, no bigger than drawn.
+                val pixels = with(LocalDensity.current) { (width * FocusedScale).roundToPx() }
+                PosterCard(onClick = { onOpen(item) }, label = item.playbackTitle, modifier = Modifier.width(width)
                     .focusRequester(targets.getOrPut(key) { FocusRequester() })
                     .onFocusChanged {
                         if (it.hasFocus) {
                             onFocused(key)
+                            onFocusItem(item)
                             // Keep one whole card to the left of focus, never a sliver.
                             if (index > 0) rowScope.launch { scroll.animateScrollToItem(index - 1) }
                         }
                     },
-                    image = {
-                        Artwork(item, session, role = if (episodeRow) ArtworkRole.THUMBNAIL else ArtworkRole.POSTER,
-                            imageWidth = if (episodeRow) 640 else 420,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(if (episodeRow) 16f / 9 else 2f / 3))
-                        if (item.progress > 0) ProgressBar(item.progress, Modifier.align(Alignment.BottomCenter)
-                            .fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp), track = Color(0x66FFFFFF))
-                    }) { focused ->
-                    Text(item.title, color = if (focused) StarfishColors.Ink else StarfishColors.Ink.copy(alpha = .86f),
-                        fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(if (item.type == "Episode") listOf(item.episodeLabel(), item.name).filter(String::isNotBlank).joinToString(" · ")
-                        else listOfNotNull(item.year?.toString(), if (item.type == "Series") "Series" else item.timeLeft()?.takeIf { item.progress > 0 }).joinToString(" · "),
-                        color = StarfishColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = if (episodeRow) 2 else 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-                }
+                    image = { if (wide) ResumeArt(item, session, pixels) else Artwork(item, session, role = ArtworkRole.POSTER,
+                        imageWidth = pixels, fill = true, modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3)) },
+                    caption = if (!captions) null else { focused ->
+                        Text(item.title, color = if (focused) StarfishColors.Ink else StarfishColors.Ink.copy(alpha = .86f),
+                            fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(if (item.type == "Episode") listOf(item.episodeLabel(), item.name).filter(String::isNotBlank).joinToString(" · ")
+                            else listOfNotNull(item.year?.toString(), if (item.type == "Series") "Series" else item.timeLeft()?.takeIf { item.progress > 0 }).joinToString(" · "),
+                            color = StarfishColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    })
             }
         }
+    }
+}
+
+/**
+ * Large artwork behind copy. Wide artwork fills [modifier]'s frame. A title with only a portrait poster keeps
+ * the poster's own shape and resolution at the frame's right edge, fading into the page on its left and bottom,
+ * instead of being enlarged and cropped into a blurry slice.
+ */
+@Composable
+internal fun StageArt(item: MediaItem, session: Session, imageWidth: Int, modifier: Modifier, fade: Color = Canvas) {
+    val role = if (item.type == "Episode") ArtworkRole.THUMBNAIL else ArtworkRole.BACKDROP
+    if (item.artwork(role)?.portrait != true) {
+        Artwork(item, session, role = role, imageWidth = imageWidth, fill = true, alignment = Alignment.TopEnd, modifier = modifier)
+        return
+    }
+    Box(modifier) {
+        Box(Modifier.fillMaxHeight().aspectRatio(2f / 3).align(Alignment.TopEnd).drawWithCache {
+            val left = Brush.horizontalGradient(0f to fade, .45f to fade.copy(alpha = 0f))
+            val bottom = Brush.verticalGradient(.7f to fade.copy(alpha = 0f), 1f to fade)
+            onDrawWithContent { drawContent(); drawRect(left); drawRect(bottom) }
+        }) {
+            // Requested at the size it is drawn, so it is never scaled past the source.
+            Artwork(item, session, role = role, imageWidth = (imageWidth * .45f).toInt(), fill = true, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/**
+ * A "Continue watching" card: the film's wide artwork (an episode's own still), its title logo, and how far
+ * you got. A film with only a portrait poster shows it whole at the card's right edge.
+ */
+@Composable
+private fun BoxScope.ResumeArt(item: MediaItem, session: Session, imageWidth: Int) {
+    // The card already fills with Surface; no second fill under the picture.
+    StageArt(item, session, imageWidth, Modifier.fillMaxWidth().aspectRatio(16f / 9), fade = StarfishColors.Surface)
+    Box(Modifier.matchParentSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color(0xD9000000))))
+    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CardLogo(item, session)
+        if (item.progress > 0) ProgressBar(item.progress, Modifier.fillMaxWidth(), track = Color(0x59FFFFFF))
+    }
+}
+
+/** The title's logo, small, for a card; its name in type when there is none. */
+@Composable
+private fun CardLogo(item: MediaItem, session: Session) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val request = remember(item, session) { dev.starfish.platform.artworkRequest(context, item, session, false, 360, ArtworkRole.LOGO) }
+    var loaded by remember(request) { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth(.72f).height(34.dp), contentAlignment = Alignment.BottomStart) {
+        if (!loaded) Text(if (item.type == "Episode") item.seriesName ?: item.title else item.title, fontSize = 16.sp, lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (request != null) coil.compose.AsyncImage(request, contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit, alignment = Alignment.BottomStart,
+            onSuccess = { loaded = true }, onError = { loaded = false }, modifier = Modifier.fillMaxSize())
     }
 }
 

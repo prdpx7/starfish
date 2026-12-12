@@ -40,6 +40,8 @@ data class MovieRequestProfile(val serverId: Int, val profileId: Int, val server
     val jellyfinMediaId: String? = null,
     val jellyfinMediaId4k: String? = null,
     val requests: List<SeerrRequest> = emptyList(),
+    val downloadStatus: List<SeerrDownload> = emptyList(),
+    val downloadStatus4k: List<SeerrDownload> = emptyList(),
 )
 @Serializable private data class SeerrTitle(
     val id: Int,
@@ -120,8 +122,9 @@ class Seerr(private val client: HttpClient) {
 
     suspend fun movieRequestProfiles(s: Session): List<MovieRequestProfile> = call {
         val user = verify(s)
-        // Seerr 3.3: ADMIN=2, REQUEST_ADVANCED=8192. Server still enforces the request policy.
-        check(user.permissions and (2 or 8192) != 0) { "Your Seerr account cannot change acquisition profiles. Use the server default." }
+        // Seerr 3.3: ADMIN=2, REQUEST_ADVANCED=8192. Other viewers get the server default and nothing to choose;
+        // Seerr would answer 403. The server still enforces the request policy either way.
+        if (user.permissions and (2 or 8192) == 0) return@call emptyList()
         val servers: List<RequestServer> = client.get(endpoint(s, "/service/radarr")) { authorize(s) }.body()
         val server = servers.singleOrNull { it.isDefault && !it.is4k }
             ?: error("A default movie server is not configured in Seerr.")
@@ -155,6 +158,21 @@ class Seerr(private val client: HttpClient) {
             .take(20).map { it.catalog(if (query.isBlank()) "movie" else it.mediaType) })
     }
 
+    /**
+     * TMDB recommendations through Seerr, the same list Seerr shows under a title. Titles already in the library
+     * (status 5, or 4 partly) are left to Jellyfin's own "more like this".
+     */
+    suspend fun recommendations(s: Session, type: String, tmdbId: Int): List<CatalogTitle> = call {
+        require(type in setOf("movie", "tv") && tmdbId > 0)
+        val data: SeerrResults = client.get(endpoint(s, "/$type/$tmdbId/recommendations")) {
+            authorize(s)
+            parameter("page", 1)
+            timeout { requestTimeoutMillis = 10_000 }
+        }.body()
+        data.results.filter { it.mediaInfo?.status != 5 && (it.title ?: it.name) != null }
+            .take(16).map { it.catalog(type, s.seerrUserId) }
+    }
+
     private suspend fun title(s: Session, type: String, id: Int, timeoutMillis: Long = 15_000): SeerrTitle {
         require(type in setOf("movie", "tv") && id > 0) { "Choose a valid movie or series." }
         val result: SeerrTitle = client.get(endpoint(s, "/$type/$id")) {
@@ -171,24 +189,32 @@ class Seerr(private val client: HttpClient) {
 
     suspend fun requests(s: Session, start: Int = 0): RequestPage = call {
         require(start >= 0) { "Choose a valid request page." }
-        verify(s)
-        val page: SeerrRequests = client.get(endpoint(s, "/user/${s.seerrUserId}/requests")) {
-            authorize(s)
-            parameter("take", 20)
-            parameter("skip", start)
-        }.body()
-        val owned = page.results.take(20).filter { it.requestedBy?.id == s.seerrUserId }
-        val items = mutableListOf<RequestStatus>()
-        for (chunk in owned.chunked(3)) coroutineScope {
-            items += chunk.map { async { status(s, it) } }.map { it.await() }
+        val page: SeerrRequests = coroutineScope {
+            val verified = async { verify(s) }
+            val page = async {
+                client.get(endpoint(s, "/user/${s.seerrUserId}/requests")) {
+                    authorize(s)
+                    parameter("take", 20)
+                    parameter("skip", start)
+                }.body<SeerrRequests>()
+            }
+            verified.await()
+            page.await()
         }
+        val owned = page.results.take(20).filter { it.requestedBy?.id == s.seerrUserId }
+        // Titles are mostly cached; the rest go out together (OkHttp caps parallel calls per host).
+        val items = coroutineScope { owned.map { async { status(s, it) } }.map { it.await() } }
         RequestPage(items, if (page.results.size >= 20) start + 20 else null)
     }
 
     suspend fun ownedRequest(s: Session, id: Int): RequestStatus = call {
         require(id > 0)
-        verify(s)
-        val request: SeerrRequest = client.get(endpoint(s, "/request/$id")) { authorize(s) }.body()
+        val request: SeerrRequest = coroutineScope {
+            val verified = async { verify(s) }
+            val request = async { client.get(endpoint(s, "/request/$id")) { authorize(s) }.body<SeerrRequest>() }
+            verified.await()
+            request.await()
+        }
         check(request.id == id) { "Seerr returned a different request identity. Check again." }
         checkOwner(s, request)
         status(s, request)
@@ -246,6 +272,8 @@ class Seerr(private val client: HttpClient) {
             seasons = r.seasons.map { it.seasonNumber }.distinct().sorted(),
             is4k = r.is4k, tvdbId = r.media.tvdbId, imdbId = title.imdbId, metadataUnavailable = metadataUnavailable,
             mappedLibraryId = if (r.is4k) r.media.jellyfinMediaId4k else r.media.jellyfinMediaId,
+            // Several entries (e.g. a re-grab) make progress ambiguous; show none rather than guess.
+            seerrDownload = (if (r.is4k) r.media.downloadStatus4k else r.media.downloadStatus).singleOrNull(),
         )
     }
 

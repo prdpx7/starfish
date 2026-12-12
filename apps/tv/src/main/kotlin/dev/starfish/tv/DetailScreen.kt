@@ -14,6 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -43,60 +49,83 @@ internal fun DetailScreen(state: LibraryState, model: LibraryModel) {
     val playFocus = remember(item.id) { FocusRequester() }
     val backFocus = remember(item.id) { FocusRequester() }
     var expanded by rememberSaveable(item.id) { mutableStateOf(false) }
+    var truncated by remember(item.id) { mutableStateOf(false) }
     val available = item.location !in setOf("Offline", "Virtual")
-    LaunchedEffect(item.id) { withFrameNanos {}; if (available && !state.busy) playFocus.requestFocus() else backFocus.requestFocus() }
+    LaunchedEffect(item.id) { withFrameNanos {}; runCatching { if (available) playFocus.requestFocus() else backFocus.requestFocus() } }
     val margin = with(LocalDensity.current) { 6.dp.toPx() }
     val focusScroll = remember(margin) { TvSafeBringIntoViewSpec(margin) }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // The details and credits between the actions and the related rows can't take focus, and the actions may
+    // already be scrolled out of the list, so Up from the first row would find nothing. Return to the top.
+    val upToActions = Modifier.onPreviewKeyEvent { event ->
+        if (event.key != androidx.compose.ui.input.key.Key.DirectionUp) return@onPreviewKeyEvent false
+        if (event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) scope.launch {
+            list.animateScrollToItem(0)
+            withFrameNanos {}
+            runCatching { if (available) playFocus.requestFocus() else backFocus.requestFocus() }
+        }
+        true
+    }
     CompositionLocalProvider(LocalBringIntoViewSpec provides focusScroll) {
         Box(Modifier.fillMaxSize().testTag("title-detail")) {
-            Artwork(item, session, backdrop = true, imageWidth = imageWidth,
-                modifier = Modifier.matchParentSize(), alignment = Alignment.TopEnd)
+            StageArt(item, session, imageWidth, Modifier.matchParentSize())
+            // The text side stays calm on any artwork, even a busy pattern.
             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                0f to StarfishColors.Canvas.copy(alpha = .97f), .34f to StarfishColors.Canvas.copy(alpha = .9f),
-                .62f to StarfishColors.Canvas.copy(alpha = .45f), 1f to StarfishColors.Canvas.copy(alpha = .05f))))
+                0f to StarfishColors.Canvas, .4f to StarfishColors.Canvas.copy(alpha = .94f),
+                .66f to StarfishColors.Canvas.copy(alpha = .55f), 1f to StarfishColors.Canvas.copy(alpha = .08f))))
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                 .45f to Color.Transparent, 1f to StarfishColors.Canvas)))
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = gutter,
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = gutter,
                 vertical = if (compact) 16.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 18.dp)) {
-                item {
-                    BrowseButton("Back", { model.select(null) }, Modifier.focusRequester(backFocus)
-                        .focusProperties { down = playFocus }, navigation = true, icon = R.drawable.ic_player_back)
+                // The remote has a Back key. An on-screen one is only kept when nothing else here can take focus.
+                if (!available) item {
+                    BrowseButton("Back", { model.select(null) }, Modifier.focusRequester(backFocus),
+                        navigation = true, icon = R.drawable.ic_player_back)
                 }
                 item {
                     Column(Modifier.fillMaxWidth(if (compact) .9f else .64f),
                         verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp)) {
-                        if (available) StatusLine("In your library", StarfishColors.Success, R.drawable.ic_check, size = 14)
-                        else StatusLine("Not available to play right now", StarfishColors.Warning, R.drawable.ic_attention, size = 14)
+                        if (!available) StatusLine("Not available to play right now", StarfishColors.Warning, R.drawable.ic_attention, size = 14)
                         TitleIdentity(item, session, compact)
                         if (item.type == "Episode") Text(listOf(item.episodeLabel(), item.name).filter(String::isNotBlank).joinToString(" · "),
                             fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(listOfNotNull(item.year?.toString(), item.runtimeLabel(),
-                                if (item.type != "Episode") item.type else null).joinToString("  ·  "),
-                                color = StarfishColors.Secondary, fontSize = 16.sp)
+                                item.officialRating?.takeIf(String::isNotBlank),
+                                item.communityRating?.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.ROOT, "%.1f", it) },
+                                item.genres.take(3).takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString("  ·  "),
+                                color = StarfishColors.Secondary, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (item.overview.isNotBlank()) {
                             Text(item.overview, color = StarfishColors.Ink.copy(alpha = .84f), fontSize = 17.sp, lineHeight = 25.sp,
-                                maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                                maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                                onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow })
                         }
+                        // Who made it, in one quiet block, like the line under a film's title in a guide.
+                        for ((label, value) in credits(item)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(label, fontSize = 15.sp, lineHeight = 21.sp, color = StarfishColors.Tertiary)
+                            Text(value, fontSize = 15.sp, lineHeight = 21.sp, color = StarfishColors.Ink.copy(alpha = .78f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        fileSummary(item)?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = StarfishColors.Tertiary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.padding(top = 4.dp)) {
                             val resuming = item.resumeTicks > 0 && available && !state.busy
                             BrowseButton(if (state.busy) "Preparing…" else if (!available) "Unavailable"
                                 else if (item.resumeTicks > 0) "Resume" else if (item.userData.played) "Play again" else "Play",
-                                { model.play(item) }, Modifier.focusRequester(playFocus).focusProperties { up = backFocus },
+                                { model.play(item) }, Modifier.focusRequester(playFocus),
                                 enabled = !state.busy && available, primary = true,
                                 icon = if (available) R.drawable.ic_player_play else null,
                                 progress = if (resuming) item.progress else null, detail = if (resuming) item.timeLeft() else null)
                             if (item.resumeTicks > 0 && available)
                                 BrowseButton("Play from beginning", { model.play(item.copy(userData = item.userData.copy(positionTicks = 0))) },
                                     enabled = !state.busy, icon = R.drawable.ic_restart)
-                            BrowseButton(if (item.userData.favorite) "In My List" else "My List",
-                                { model.toggleFavorite(item) }, enabled = !state.busy,
-                                icon = if (item.userData.favorite) R.drawable.ic_check else R.drawable.ic_plus)
                             if (item.type == "Episode" && item.seriesId != null)
                                 BrowseButton("Browse series", { model.browseSeries(item) }, enabled = !state.busy)
-                            if (item.overview.length > 180) BrowseButton(if (expanded) "Less" else "Read more", { expanded = !expanded }, navigation = true)
+                            // Only offered when the synopsis is actually cut short.
+                            if (truncated || expanded) BrowseButton(if (expanded) "Less" else "Read more", { expanded = !expanded }, navigation = true)
                         }
                     }
                 }
@@ -107,13 +136,48 @@ internal fun DetailScreen(state: LibraryState, model: LibraryModel) {
                         BrowseButton("Retry details", { model.select(item); playFocus.requestFocus() })
                     }
                 }
-                val facts = fileFacts(item)
-                if (facts.isNotEmpty()) item {
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        for ((label, value) in facts) FactTile(label, value, Modifier.weight(1f))
+                if (state.detailLoading) item { Text("Refreshing title details…", fontSize = 14.sp, color = StarfishColors.Secondary) }
+                val related = state.related?.takeIf { it.itemId == item.id }
+                if (!related?.library.isNullOrEmpty()) item(key = "similar") {
+                    val targets = remember(item.id) { mutableMapOf<String, FocusRequester>() }
+                    Box(upToActions) { BrowseRow("More like this", related!!.library, session, androidx.compose.foundation.lazy.rememberLazyListState(),
+                        "Detail:similar", targets, {}, model::select) }
+                }
+                if (!related?.requestable.isNullOrEmpty()) item(key = "requestable") {
+                    // Up from here reaches "More like this" by itself; only a lone request row needs the jump.
+                    Box(if (related!!.library.isEmpty()) upToActions else Modifier) {
+                        RequestableRow(related.requestable, compact) { model.selectCatalog(it) }
                     }
                 }
-                if (state.detailLoading) item { Text("Refreshing title details…", fontSize = 14.sp, color = StarfishColors.Secondary) }
+            }
+        }
+    }
+}
+
+/** Who made it, from Jellyfin's metadata. Empty until the full title details arrive. */
+internal fun credits(item: MediaItem): List<Pair<String, String>> = listOfNotNull(
+    item.credited("Actor").takeIf { it.isNotEmpty() }?.let { "Starring" to it.take(4).joinToString(", ") },
+    item.credited("Director").takeIf { it.isNotEmpty() }?.let { (if (it.size > 1) "Directors" else "Director") to it.take(2).joinToString(", ") },
+)
+
+/** What is in the file, in one line: "HD 1080p · Audio English, Hindi · Subtitles English". */
+internal fun fileSummary(item: MediaItem): String? = fileFacts(item).filter { it.first != "Chapters" }
+    .joinToString("  ·  ") { (label, value) -> if (label == "Picture") value else "$label $value" }.ifBlank { null }
+
+/** Related titles you don't have yet, from Seerr; choosing one opens its request page. */
+@Composable
+private fun RequestableRow(titles: List<CatalogTitle>, compact: Boolean, onOpen: (CatalogTitle) -> Unit) {
+    val row = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionTitle("More to request")
+        androidx.compose.foundation.lazy.LazyRow(Modifier.bleed(RowBleed), state = row,
+            horizontalArrangement = Arrangement.spacedBy(22.dp), contentPadding = PaddingValues(horizontal = RowBleed, vertical = 20.dp)) {
+            itemsIndexed(titles, key = { _, it -> "${it.type}:${it.id}" }) { index, title ->
+                CatalogPoster(title, compact, { onOpen(title) }, Modifier.onFocusChanged {
+                    // Keep one whole card to the left of focus, never a sliver.
+                    if (it.hasFocus && index > 0) scope.launch { row.animateScrollToItem(index - 1) }
+                })
             }
         }
     }
@@ -126,10 +190,10 @@ private fun fileFacts(item: MediaItem): List<Pair<String, String>> {
         .mapNotNull { it.language?.takeIf { code -> code.isNotBlank() && code != "und" }?.let(::languageName) }.distinct()
     val hasSubtitles = item.streams.any { it.type == "Subtitle" }
     return listOfNotNull(
+        pictureLabel(item)?.let { "Picture" to it },
         item.audioLanguages.takeIf { it.isNotEmpty() }?.let { "Audio" to it.joinToString(", ") { code -> languageName(code) } },
         "Subtitles" to when { subtitles.isNotEmpty() -> subtitles.take(3).joinToString(", ") + if (subtitles.size > 3) " +${subtitles.size - 3}" else ""
             hasSubtitles -> "Available"; else -> "None in this file" },
-        pictureLabel(item)?.let { "Picture" to it },
         item.chapters.size.takeIf { it > 1 }?.let { "Chapters" to "$it chapters" },
     )
 }
@@ -145,27 +209,19 @@ internal fun pictureLabel(item: MediaItem): String? {
 }
 
 @Composable
-private fun FactTile(label: String, value: String, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color(0x991C1C20)).padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Eyebrow(label, StarfishColors.Tertiary)
-        Text(value, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            color = if (value == "None in this file") StarfishColors.Secondary else StarfishColors.Ink)
-    }
-}
-
-@Composable
-internal fun TitleIdentity(item: MediaItem, session: Session, compact: Boolean) {
+internal fun TitleIdentity(item: MediaItem, session: Session, compact: Boolean,
+    height: androidx.compose.ui.unit.Dp = if (compact) 62.dp else 90.dp, maxWidth: androidx.compose.ui.unit.Dp = 360.dp,
+    textSize: androidx.compose.ui.unit.TextUnit = if (compact) 32.sp else 46.sp) {
     val context = LocalContext.current
     val request = remember(item, session) { artworkRequest(context, item, session, false, 800, ArtworkRole.LOGO) }
     var loaded by remember(request) { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().heightIn(min = if (request == null) 0.dp else if (compact) 62.dp else 90.dp)
+    Box(Modifier.fillMaxWidth().heightIn(min = if (request == null) 0.dp else height)
         .semantics(mergeDescendants = true) { contentDescription = item.playbackTitle }, contentAlignment = Alignment.CenterStart) {
-        if (!loaded) Text(item.title, fontSize = if (compact) 32.sp else 46.sp,
-            lineHeight = if (compact) 36.sp else 50.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (!loaded) Text(item.title, fontSize = textSize, lineHeight = textSize * 1.1f, fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-0.8).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (request != null) AsyncImage(request, contentDescription = null, contentScale = ContentScale.Fit,
             alignment = Alignment.CenterStart, onSuccess = { loaded = true }, onError = { loaded = false },
-            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().height(if (compact) 62.dp else 90.dp))
+            modifier = Modifier.widthIn(max = maxWidth).fillMaxWidth().height(height))
     }
 }
 

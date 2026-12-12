@@ -47,7 +47,7 @@ class LibraryAvailability(private val client: HttpClient) {
         }
         suspend fun full(id: String): LibraryCandidate? = try {
             client.get("${s.server}/Items/${id.encodeURLPathPart()}") {
-                header("X-Emby-Token", s.token)
+                header("Authorization", jellyfinAuthorization(s.token, s.deviceId))
                 parameter("UserId", s.userId)
                 parameter("Fields", "ProviderIds,MediaSources")
             }.body()
@@ -66,7 +66,7 @@ class LibraryAvailability(private val client: HttpClient) {
             full(id)?.let { return result(it) }
         }
         val page: LibraryCandidates = client.get("${s.server}/Items") {
-            header("X-Emby-Token", s.token)
+            header("Authorization", jellyfinAuthorization(s.token, s.deviceId))
             parameter("UserId", s.userId)
             parameter("Recursive", true)
             parameter("IncludeItemTypes", type)

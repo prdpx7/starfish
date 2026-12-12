@@ -1,5 +1,6 @@
 package dev.starfish.platform
 
+import dev.starfish.core.jellyfinAuthorization
 import android.content.Context
 import coil.request.ImageRequest
 import dev.starfish.core.ArtworkRole
@@ -19,6 +20,6 @@ fun artworkRequest(context: Context, item: MediaItem, session: Session, backdrop
         parameters.append("tag", source.tag)
     }.buildString()
     return ImageRequest.Builder(context).data(url)
-        .addHeader("X-Emby-Token", session.token)
+        .addHeader("Authorization", jellyfinAuthorization(session.token, session.deviceId))
         .memoryCacheKey(cacheKey).diskCacheKey(cacheKey).build()
 }

@@ -45,7 +45,9 @@ class DeviceProfileTest {
         assertEquals(listOf("SDR|DOVIWithSDR"), values(profile(decoder), "VideoRangeType"))
         assertEquals(listOf("SDR|DOVIWithSDR"), values(profile(hevc, hdr = hdr), "VideoRangeType"))
         // DV 8.1 carries an HDR10 base layer: playable wherever HDR10 is, never re-encoded on the server.
-        assertEquals(listOf("SDR|DOVIWithSDR|HDR10|DOVIWithHDR10"), values(profile(decoder, hdr = hdr), "VideoRangeType"))
+        // HDR10+ (and DV 8.1 over HDR10+) plays as HDR10 on an HDR10-only display, such as a Sony BRAVIA.
+        assertEquals(listOf("SDR|DOVIWithSDR|HDR10|DOVIWithHDR10|HDR10Plus|DOVIWithHDR10Plus"),
+            values(profile(decoder, hdr = hdr), "VideoRangeType"))
         assertEquals(listOf("SDR|DOVIWithSDR"), values(profile(decoder.copy(hardware = false), hdr = hdr), "VideoRangeType"))
     }
     @Test fun uhdFrameRateRestrictionDoesNotRestrictLowerResolutionStreams() {

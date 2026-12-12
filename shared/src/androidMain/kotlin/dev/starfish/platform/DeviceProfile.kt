@@ -92,8 +92,12 @@ fun buildDeviceProfile(name: String, decoders: List<VideoDecoderCapability>, aud
                     "video/av01" -> Levels.AV1ProfileMain10HDR10Plus in profiles
                     else -> false
                 }
-                if (decoder.hardware && hdr10 && Display.HdrCapabilities.HDR_TYPE_HDR10 in displayHdrTypes) ranges += listOf("HDR10", "DOVIWithHDR10")
-                if (decoder.hardware && hdr10Plus && Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS in displayHdrTypes) ranges += listOf("HDR10Plus", "DOVIWithHDR10Plus")
+                // HDR10+ is HDR10 with optional dynamic metadata: an HDR10 display plays it as HDR10. Leaving it out
+                // makes Jellyfin re-encode and tone-map the whole 4K video in software, which a small server can't
+                // do in real time.
+                if (decoder.hardware && (hdr10 || hdr10Plus) && (Display.HdrCapabilities.HDR_TYPE_HDR10 in displayHdrTypes ||
+                        Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS in displayHdrTypes))
+                    ranges += listOf("HDR10", "DOVIWithHDR10", "HDR10Plus", "DOVIWithHDR10Plus")
                 addJsonObject {
                     put("Type", "Video"); put("Codec", codec)
                     putJsonArray("Conditions") {

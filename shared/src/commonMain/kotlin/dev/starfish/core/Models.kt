@@ -57,7 +57,16 @@ data class MediaItem(
     @SerialName("ParentLogoImageTag") val parentLogoTag: String? = null,
     @SerialName("Chapters") val chapters: List<Chapter> = emptyList(),
     @SerialName("MediaStreams") val streams: List<MediaStream> = emptyList(),
+    @SerialName("Genres") val genres: List<String> = emptyList(),
+    @SerialName("People") val people: List<Person> = emptyList(),
+    @SerialName("Taglines") val taglines: List<String> = emptyList(),
+    @SerialName("OfficialRating") val officialRating: String? = null,
+    @SerialName("CommunityRating") val communityRating: Double? = null,
+    @SerialName("DateCreated") val dateCreated: String? = null,
 ) {
+    /** People by credit, in Jellyfin's billing order. */
+    fun credited(type: String): List<String> = people.filter { it.type == type }.map { it.name }.filter(String::isNotBlank).distinct()
+
     /** Distinct audio language codes Jellyfin reports for the default source; empty when unknown. */
     val audioLanguages: List<String>
         get() = streams.filter { it.type == "Audio" }.mapNotNull { it.language?.lowercase()?.takeIf { code -> code.isNotBlank() && code != "und" } }.distinct()
@@ -123,6 +132,13 @@ fun MediaItem.episodeLabel(): String =
             },
         )
         .joinToString(" · ")
+
+@Serializable
+data class Person(
+    @SerialName("Name") val name: String = "",
+    @SerialName("Role") val role: String? = null,
+    @SerialName("Type") val type: String = "",
+)
 
 @Serializable
 data class ItemPage(

@@ -19,7 +19,7 @@ class SeerrTest {
     @Test fun directLoginVerifiesIdentityAndUsesOnlyTheSeerrCookieAtItsConfiguredOrigin() = runTest {
         val engine = MockEngine { r ->
             assertEquals("requests.example", r.url.host)
-            assertFalse(r.headers.contains("X-Emby-Token"))
+            assertNull(tokenOf(r.headers["Authorization"]))
             assertFalse(r.headers.contains(HttpHeaders.Authorization))
             when (r.url.encodedPath) {
                 "/seerr/api/v1/auth/jellyfin" -> {
@@ -271,6 +271,28 @@ class SeerrTest {
             assertFailsWith<IllegalArgumentException> { api.request(session, CatalogTitle(123, "Series", "tv"), emptyList()) }
             assertFailsWith<IllegalArgumentException> { api.request(session, CatalogTitle(123, "Series", "tv"), listOf(2)) }
             assertEquals(0, writes)
+        } finally { client.close() }
+    }
+
+    @Test fun requestCarriesSeerrsQueueCopyOnlyWhenItIsUnambiguous() = runTest {
+        val entry = """{"mediaType":"movie","externalId":32,"size":2000,"sizeLeft":500,"status":"downloading","timeLeft":"00:01:30","estimatedCompletionTime":"2026-12-03T10:00:00Z","title":"Arrival.2016.1080p","downloadId":"ABC"}"""
+        var entries = listOf(entry)
+        val client = HttpClient(MockEngine { r ->
+            when {
+                r.url.encodedPath.endsWith("/auth/me") -> respond(me, headers = json)
+                r.url.encodedPath.endsWith("/request/10") -> respond(request().replace("\"status\":3}",
+                    "\"status\":3,\"downloadStatus\":[${entries.joinToString(",")}]}"), headers = json)
+                else -> respond("""{"id":123,"title":"Arrival"}""", headers = json)
+            }
+        }) { starfishDefaults() }
+        try {
+            val api = Seerr(client)
+            val download = assertNotNull(api.ownedRequest(session, 10).seerrDownload)
+            assertEquals("downloading", download.status)
+            assertEquals(75.0, download.percent)
+            assertEquals("Arrival.2016.1080p", download.title)
+            entries = listOf(entry, entry.replace("ABC", "DEF"))
+            assertNull(api.ownedRequest(session, 10).seerrDownload, "Two queue entries must not be merged into one progress value")
         } finally { client.close() }
     }
 }

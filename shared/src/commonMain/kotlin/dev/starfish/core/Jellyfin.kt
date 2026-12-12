@@ -95,7 +95,7 @@ class Jellyfin(private val client: HttpClient, private val deviceName: String = 
                 parameter("SortOrder", "Descending")
                 parameter("Limit", 40)
                 parameter("StartIndex", start)
-                parameter("Fields", "Overview")
+                parameter("Fields", "Overview,Genres,DateCreated")
                 parameter("EnableTotalRecordCount", true)
                 if (favorites) parameter("Filters", "IsFavorite")
             }
@@ -108,7 +108,7 @@ class Jellyfin(private val client: HttpClient, private val deviceName: String = 
                 parameter("UserId", s.userId)
                 parameter("Limit", 16)
                 parameter("MediaTypes", "Video")
-                parameter("Fields", "Overview")
+                parameter("Fields", "Overview,Genres")
             }
             .body()
 
@@ -138,9 +138,20 @@ class Jellyfin(private val client: HttpClient, private val deviceName: String = 
             .get("${s.server}/Items/$id") {
                 authenticate(s)
                 parameter("UserId", s.userId)
-                parameter("Fields", "Overview,Chapters,MediaStreams")
+                parameter("Fields", "Overview,Chapters,MediaStreams,Genres,People,Taglines")
             }
             .body()
+
+    /** Jellyfin's own "more like this" from the viewer's library: shared genres, people and studios. */
+    suspend fun similar(s: Session, id: String): List<MediaItem> =
+        client
+            .get("${s.server}/Items/$id/Similar") {
+                authenticate(s)
+                parameter("UserId", s.userId)
+                parameter("Limit", 16)
+                parameter("Fields", "Overview")
+            }
+            .body<ItemPage>().items
 
     suspend fun seasons(s: Session, seriesId: String): SeasonPage =
         client
@@ -257,7 +268,7 @@ class Jellyfin(private val client: HttpClient, private val deviceName: String = 
             url,
             source.id,
             info.sessionId,
-            source.headers + mapOf("X-Emby-Token" to s.token) +
+            source.headers + mapOf("Authorization" to jellyfinAuthorization(s.token, s.deviceId, deviceName)) +
                 (if (s.proxyOrigin != null) mapOf("X-Emby-Device-Id" to s.deviceId) else emptyMap()),
             playMethod?.displayName ?: "Server-compatible stream",
             subtitles, source.defaultSubtitleIndex, subtitleNotice, server = s.server, playMethod = playMethod,
@@ -292,8 +303,7 @@ class Jellyfin(private val client: HttpClient, private val deviceName: String = 
     }
 
     private fun HttpRequestBuilder.authenticate(s: Session) {
-        header("X-Emby-Token", s.token)
-        header("Authorization", authorization(s.deviceId))
+        header("Authorization", jellyfinAuthorization(s.token, s.deviceId, deviceName))
         if (s.proxyOrigin != null) {
             header("X-Emby-Device-Id", s.deviceId)
             header("X-Emby-Client", "Starfish")
@@ -302,6 +312,18 @@ class Jellyfin(private val client: HttpClient, private val deviceName: String = 
         }
     }
 
-    private fun authorization(id: String) =
-        "MediaBrowser Client=\"Starfish\", Device=\"$deviceName\", DeviceId=\"$id\", Version=\"0.1.0\""
+    private fun authorization(id: String) = jellyfinAuthorization(null, id, deviceName)
 }
+
+/**
+ * Jellyfin's `Authorization: MediaBrowser ...` header. Jellyfin 12 accepts the access token only here
+ * (it rejects `X-Emby-Token`); 10.x accepts it here too, so this is the one form every server takes.
+ */
+fun jellyfinAuthorization(token: String?, deviceId: String? = null, deviceName: String? = null): String =
+    buildList {
+        add("Client=\"Starfish\"")
+        deviceName?.let { add("Device=\"$it\"") }
+        deviceId?.let { add("DeviceId=\"$it\"") }
+        add("Version=\"0.1.0\"")
+        token?.let { add("Token=\"$it\"") }
+    }.joinToString(", ", prefix = "MediaBrowser ")

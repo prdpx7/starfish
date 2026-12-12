@@ -34,12 +34,14 @@ import kotlinx.serialization.json.jsonPrimitive
 ) {
     /** Radarr's own copy of the download client's progress; it refreshes about once a minute. */
     val percent: Double? get() = size?.takeIf { it > 0 }?.let { total -> sizeleft?.let { (total - it) / total * 100 } }?.coerceIn(0.0, 100.0)
-    val remainingSeconds: Long? get() = timeleft?.let { text ->
-        // "1.02:03:04" (days.hours:min:sec) or "02:03:04"
-        val (days, clock) = if ('.' in text.substringBefore(':')) text.substringBefore('.').toLongOrNull() to text.substringAfter('.') else 0L to text
-        val parts = clock.split(':').mapNotNull { it.toLongOrNull() }
-        if (days == null || parts.size != 3) null else days * 86_400 + parts[0] * 3_600 + parts[1] * 60 + parts[2]
-    }
+    val remainingSeconds: Long? get() = timeleft?.let(::arrDurationSeconds)
+}
+
+/** Radarr's "1.02:03:04" (days.hours:min:sec) or "02:03:04"; Seerr passes the same text through. */
+fun arrDurationSeconds(text: String): Long? {
+    val (days, clock) = if ('.' in text.substringBefore(':')) text.substringBefore('.').toLongOrNull() to text.substringAfter('.') else 0L to text
+    val parts = clock.split(':').mapNotNull { it.toLongOrNull() }
+    return if (days == null || parts.size != 3) null else days * 86_400 + parts[0] * 3_600 + parts[1] * 60 + parts[2]
 }
 @Serializable private data class ArrQueue(val records: List<ArrQueueItem> = emptyList(), val totalRecords: Int = 0)
 @Serializable data class ArrHistoryItem(
@@ -53,6 +55,7 @@ import kotlinx.serialization.json.jsonPrimitive
     val guid: String = "", val indexerId: Int = 0, val title: String = "", val indexer: String = "",
     val size: Long? = null, val seeders: Int? = null, val protocol: String = "",
     val quality: JsonObject? = null, val languages: List<JsonObject> = emptyList(),
+    val qualityWeight: Int = 0,
 )
 @Serializable data class TorrentObservation(
     val hash: String, val state: String = "unknown", val progress: Double? = null,
@@ -78,6 +81,9 @@ import kotlinx.serialization.json.jsonPrimitive
     @kotlinx.serialization.Transient val rejection: String? = null,
     @kotlinx.serialization.Transient internal val radarrQuality: JsonObject? = null,
     @kotlinx.serialization.Transient internal val radarrLanguages: List<JsonObject> = emptyList(),
+    /** Radarr's name and rank for the parsed quality (higher is better in the owner's profile order). */
+    @kotlinx.serialization.Transient val qualityName: String? = null,
+    @kotlinx.serialization.Transient val qualityWeight: Int? = null,
 ) {
     /** The indexer-reported identity; the magnet handed to qBittorrent must carry the same hash. */
     val torrentHash: String? get() = infoHash?.lowercase()?.takeIf {
@@ -188,7 +194,9 @@ class BackendClients(private val client: HttpClient) {
         return releases.filter { it.mappedMovieId == movieId && it.guid.isNotBlank() && it.indexerId > 0 }.take(200).map {
             ReleaseCandidate(it.guid, it.indexerId, it.title, it.indexer, it.size, it.seeders, it.protocol,
                 fromRadarr = true, approved = it.approved, rejection = it.rejections.firstOrNull(),
-                radarrQuality = it.quality, radarrLanguages = it.languages)
+                radarrQuality = it.quality, radarrLanguages = it.languages,
+                qualityName = it.quality?.get("quality")?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull,
+                qualityWeight = it.qualityWeight.takeIf { w -> w > 0 })
         }
     }
 

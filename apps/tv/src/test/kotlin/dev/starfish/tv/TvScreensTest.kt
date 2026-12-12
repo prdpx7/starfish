@@ -224,7 +224,7 @@ class TvScreensTest {
         render { StarfishContent(state, model) }
         compose.onNodeWithText("Saved library · checked ${metadataTime(1_700_000_000_000)}").assertIsDisplayed()
         compose.onNodeWithText("Your library is empty").assertDoesNotExist()
-        compose.onAllNodesWithText("Saved fixture movie").assertCountEquals(2)
+        compose.onAllNodesWithText("Saved fixture movie")[0].assertIsDisplayed()
         capture("home-offline-saved-tv")
     }
 
@@ -542,7 +542,7 @@ class TvScreensTest {
             )
         }
         compose.onNodeWithText("Requests").assertIsDisplayed()
-        compose.onNodeWithText("Recently added").assertExists()
+        compose.onNodeWithText("NEW IN YOUR LIBRARY").assertExists()
         capture("home-tv")
     }
 

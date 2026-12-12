@@ -4,7 +4,6 @@ package dev.starfish.tv
 
 import android.view.KeyEvent as AndroidKey
 import android.view.ViewGroup
-import android.view.accessibility.CaptioningManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -41,6 +40,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Format
+import androidx.media3.common.Tracks
 import dev.starfish.core.AudioChoice
 import dev.starfish.core.Chapter
 import androidx.media3.ui.PlayerView
@@ -89,7 +89,6 @@ internal fun PlayerTransport(
     var visible by remember(player) { mutableStateOf(true) }
     var interaction by remember(player) { mutableIntStateOf(0) }
     var revealingKey by remember(player) { mutableStateOf<Int?>(null) }
-    var timelineFocused by remember(player) { mutableStateOf(false) }
     var panel by remember(player) { mutableStateOf<Panel?>(null) }
     var opener by remember(player) { mutableStateOf<FocusRequester?>(null) }
     var snapshot by remember(player) { mutableStateOf(player.transportSnapshot()) }
@@ -102,8 +101,8 @@ internal fun PlayerTransport(
 
     val serverAudio = audioChoices.takeIf { it.size > 1 }
     val audioName = audioChoices.firstOrNull { it.index == audioIndex }?.shortName()
-        ?: snapshot.audio?.languageName() ?: snapshot.audio?.viewerTrackName() ?: "Audio"
-    val textName = if (snapshot.textDisabled) "Off" else snapshot.text?.languageName() ?: snapshot.text?.viewerTrackName()
+        ?: snapshot.audio?.languageName() ?: snapshot.audio?.viewerTrackName("Audio") ?: "Audio"
+    val textName = if (snapshot.textDisabled) "Off" else snapshot.text?.languageName() ?: snapshot.text?.viewerTrackName("On")
         ?: if (snapshot.hasText) "Auto" else "None"
     val scenes = remember(chapters, snapshot.duration, snapshot.canSeek) {
         if (!snapshot.canSeek) emptyList() else chapters.take(200).filter { it.startTicks >= 0 && it.startTicks / 10_000 < snapshot.duration }
@@ -128,12 +127,32 @@ internal fun PlayerTransport(
     }
     fun localTracks(type: Int): List<PanelOption> = buildList {
         val textOff = snapshot.textDisabled
+        // Jellyfin also delivers a file's own text subtitles as separate, properly labelled tracks, so the
+        // player would list each one twice. Keep Jellyfin's copy; keep picture subtitles, which it does not send.
+        val delivered = type == C.TRACK_TYPE_TEXT && player.currentTracks.groups.any { group ->
+            group.type == type && (0 until group.length).any { group.getTrackFormat(it).isJellyfinSubtitle() }
+        }
+        val rows = mutableListOf<Triple<Tracks.Group, Int, Format>>()
         for (group in player.currentTracks.groups) {
             if (group.type != type) continue
             for (index in 0 until group.length) {
                 if (!group.isTrackSupported(index)) continue
                 val format = group.getTrackFormat(index)
-                add(PanelOption(format.languageName() ?: format.viewerTrackName(), format.trackDetail(),
+                if (delivered && !format.isJellyfinSubtitle() && !format.isPictureSubtitle()) continue
+                rows += Triple(group, index, format)
+            }
+        }
+        // Many files carry tracks with no language or title; number them so each row is distinct.
+        val names = rows.mapIndexed { number, (_, _, format) -> format.languageName() ?: format.viewerTrackName(
+            "${if (type == C.TRACK_TYPE_TEXT) "Subtitle" else "Audio"} track ${number + 1}") }
+        val details = rows.map { (_, _, format) -> format.trackDetail() }
+        for ((row, track) in rows.withIndex()) {
+            val (group, index, format) = track
+            // Same name and detail twice (an external file and the built-in track): add what tells them apart.
+            val twin = rows.indices.any { it != row && names[it] == names[row] && details[it] == details[row] }
+            val detail = if (twin) listOfNotNull(details[row], format.sourceHint()).joinToString(" · ").ifBlank { null } else details[row]
+            run {
+                add(PanelOption(names[row], detail,
                     group.isTrackSelected(index) && !(type == C.TRACK_TYPE_TEXT && textOff)) {
                     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                         .setTrackTypeDisabled(type, false)
@@ -203,8 +222,10 @@ internal fun PlayerTransport(
         withFrameNanos {}
         opener?.let { target -> runCatching { target.requestFocus() } }
     }
-    LaunchedEffect(visible, interaction, snapshot.isPlaying, timelineFocused, panel) {
-        if (visible && snapshot.isPlaying && !timelineFocused && panel == null) {
+    // Every key press bumps `interaction`, which restarts this timer, so scrubbing keeps the controls up
+    // and they leave the picture five seconds after the last press, wherever focus is.
+    LaunchedEffect(visible, interaction, snapshot.isPlaying, panel) {
+        if (visible && snapshot.isPlaying && panel == null) {
             delay(5_000)
             visible = false
         }
@@ -261,20 +282,24 @@ internal fun PlayerTransport(
                 isFocusable = false
                 descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                if (it.getSystemService(CaptioningManager::class.java)?.isEnabled != true) {
-                    subtitleView?.setStyle(CaptionStyleCompat(android.graphics.Color.WHITE,
-                        android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
-                        CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
-                }
+                // Streaming-service captions: white medium-weight sans text with a soft shadow and no box,
+                // whatever the TV's caption setting (many TVs default to white on black boxes that cover the
+                // picture). Colours, boxes and sizes from the file are dropped for the same reason.
+                subtitleView?.setStyle(CaptionStyleCompat(android.graphics.Color.WHITE,
+                    android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
+                    CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, android.graphics.Color.argb(0xCC, 0, 0, 0),
+                    android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)))
+                subtitleView?.setApplyEmbeddedStyles(false)
+                subtitleView?.setApplyEmbeddedFontSizes(false)
+                subtitleView?.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.1f)
                 this.player = player
             } },
             update = {
                 it.player = player
                 it.keepScreenOn = snapshot.isPlaying
-                // Keep caption geometry stable. The control strip temporarily covers this region;
-                // hide the view rather than moving dialogue into the middle or disabling its track.
-                it.subtitleView?.setBottomPaddingFraction(.08f)
-                it.subtitleView?.visibility = if (visible) android.view.View.INVISIBLE else android.view.View.VISIBLE
+                // Captions stay on while the controls are open, so a newly chosen track shows straight away;
+                // they move up above the control strip and return when it hides.
+                it.subtitleView?.setBottomPaddingFraction(if (visible) .30f else .08f)
             },
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
@@ -293,7 +318,7 @@ internal fun PlayerTransport(
                     if (snapshot.status != "Playing") Text(snapshot.status, fontSize = 15.sp, color = Color(0xFFD1D1D6))
                 }
                 SeekTimeline(snapshot.position, snapshot.duration, snapshot.canSeek,
-                    onSeek = ::seek, onToggle = ::toggle, onFocus = { timelineFocused = it },
+                    onSeek = ::seek, onToggle = ::toggle,
                     modifier = Modifier.focusRequester(seekFocus).focusProperties { down = playFocus })
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -301,7 +326,6 @@ internal fun PlayerTransport(
                         Modifier.focusRequester(playFocus).focusProperties { up = if (snapshot.canSeek) seekFocus else FocusRequester.Default }
                             .semantics { contentDescription = if (snapshot.playWhenReady) "Pause" else "Resume" })
                     Text(when {
-                        timelineFocused && snapshot.canSeek -> "${playbackTime(snapshot.position)}   ·   ◀ ▶ 10 sec   ·   OK to ${if (snapshot.playWhenReady) "pause" else "play"}"
                         snapshot.duration > 0 -> "${playbackTime(snapshot.position)}   ·   −${playbackTime((snapshot.duration - snapshot.position).coerceAtLeast(0))}"
                         else -> playbackTime(snapshot.position)
                     }, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFFE5E5EA), modifier = Modifier.padding(start = 6.dp))
@@ -316,7 +340,9 @@ internal fun PlayerTransport(
                         Modifier.focusRequester(moreFocus).semantics { contentDescription = "More playback options" },
                         active = panel in setOf(Panel.More, Panel.Chapters, Panel.Details, Panel.Measurements))
                 }
-                if (!snapshot.canSeek) Text("This stream does not currently support seeking.", color = Color(0xFFD1D1D6), fontSize = 13.sp)
+                // Until the length is known the player can't seek yet; that is not a property of the stream.
+                if (!snapshot.canSeek) Text(if (snapshot.duration <= 0) "Skipping is available once the movie has loaded."
+                    else "This stream does not currently support seeking.", color = Color(0xFFD1D1D6), fontSize = 13.sp)
             }
             panel?.let { shown ->
                 PlayerPanel(
@@ -407,7 +433,7 @@ private fun PlayerPanel(title: String, options: List<PanelOption>, onChoose: (Pa
 
 @Composable
 private fun SeekTimeline(position: Long, duration: Long, enabled: Boolean, onSeek: (Long) -> Unit,
-    onToggle: () -> Unit, onFocus: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    onToggle: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     Box(modifier.fillMaxWidth().height(32.dp)
@@ -418,7 +444,7 @@ private fun SeekTimeline(position: Long, duration: Long, enabled: Boolean, onSee
             if (enabled) setProgress { onSeek((it.coerceIn(0f, 1f) * duration).toLong()); true }
             else disabled()
         }
-        .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
+        .onFocusChanged { focused = it.isFocused }
         .onPreviewKeyEvent { event ->
             when (event.nativeKeyEvent.keyCode) {
                 AndroidKey.KEYCODE_DPAD_LEFT, AndroidKey.KEYCODE_DPAD_RIGHT -> {
@@ -475,15 +501,33 @@ private fun AudioChoice.shortName(): String = language?.let(::languageName) ?: l
 
 private fun Format.trackDetail(): String? = listOfNotNull(
     channelLayout(channelCount),
+    // Picture-based subtitles (Blu-ray PGS, DVD) can't be restyled; say so, as they look different from text.
+    if (isPictureSubtitle()) "Image" else null,
     if (selectionFlags and C.SELECTION_FLAG_FORCED != 0) "Forced" else null,
     if (roleFlags and C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND != 0) "SDH" else null,
 ).joinToString(" · ").ifBlank { null }
 
-private fun Format.viewerTrackName(): String {
+/** Subtitles Jellyfin delivers next to the video (see PlaybackMediaItem), as opposed to tracks inside the file. */
+private fun Format.isJellyfinSubtitle() = id?.contains("jellyfin-subtitle:") == true
+
+/** Media3 1.8 parses subtitles while extracting, so the original format is kept in [Format.codecs]. */
+private fun Format.isPictureSubtitle() = listOfNotNull(sampleMimeType, codecs).any {
+    it in setOf(androidx.media3.common.MimeTypes.APPLICATION_PGS, androidx.media3.common.MimeTypes.APPLICATION_VOBSUB,
+        androidx.media3.common.MimeTypes.APPLICATION_DVBSUBS)
+}
+
+/** Tells otherwise identical subtitle rows apart: a separate subtitle file versus the video's own track. */
+private fun Format.sourceHint(): String? = when {
+    !isJellyfinSubtitle() -> null
+    label?.contains("External", ignoreCase = true) == true -> "Separate file"
+    else -> "Built in"
+}
+
+private fun Format.viewerTrackName(unnamed: String): String {
     val languageName = language?.takeIf { it.isNotBlank() && it != "und" }
         ?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.getDefault()) }
     val channels = when (channelCount) { 1 -> "Mono"; 2 -> "Stereo"; 6 -> "5.1"; 8 -> "7.1"; else -> null }
-    return listOfNotNull(languageName, channels).joinToString(" · ").ifBlank { label?.takeIf(String::isNotBlank) ?: "Selected" }
+    return listOfNotNull(languageName, channels).joinToString(" · ").ifBlank { label?.takeIf(String::isNotBlank) ?: unnamed }
 }
 
 internal fun playbackTime(positionMs: Long): String {

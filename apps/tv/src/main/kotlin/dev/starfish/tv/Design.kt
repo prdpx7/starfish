@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -88,28 +89,36 @@ internal fun RoundButton(icon: Int, label: String, onClick: () -> Unit, modifier
     }
 }
 
-/** Artwork card that lifts on focus. Its caption brightens with it. */
+/**
+ * Artwork card that lifts on focus. On Home the artwork stands alone and the spotlight above names it; where a
+ * caption is given, it brightens with the card and steps down as the card grows, so the zoom never covers it.
+ */
+/** How much a focused card grows. Artwork is requested at this size so it stays sharp when lifted. */
+internal const val FocusedScale = 1.15f
+
 @Composable
 internal fun PosterCard(onClick: () -> Unit, label: String, modifier: Modifier = Modifier,
-    image: @Composable BoxScope.() -> Unit, caption: @Composable ColumnScope.(focused: Boolean) -> Unit) {
+    image: @Composable BoxScope.() -> Unit, caption: (@Composable ColumnScope.(focused: Boolean) -> Unit)? = null) {
     var focused by remember { mutableStateOf(false) }
     val whole = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
+    val drop by androidx.compose.animation.core.animateDpAsState(if (focused) 14.dp else 0.dp, label = "caption")
     Column(modifier.bringIntoViewRequester(whole), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // The caption sits outside the lifting card, so the card itself carries the title for accessibility.
         Card(onClick = onClick, modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }.onFocusChanged {
                 focused = it.isFocused
                 // Focus scrolling only reveals the artwork; keep its caption on screen too.
-                if (it.isFocused) scope.launch { whole.bringIntoView() }
+                if (it.isFocused && caption != null) scope.launch { whole.bringIntoView() }
             },
             shape = CardDefaults.shape(RoundedCornerShape(12.dp)),
-            scale = CardDefaults.scale(focusedScale = 1.08f),
+            // Large enough to read across a room on a TV remote; rows leave space for it (see BrowseRow).
+            scale = CardDefaults.scale(focusedScale = FocusedScale),
             glow = CardDefaults.glow(focusedGlow = FocusShadow),
             border = CardDefaults.border(focusedBorder = Border.None),
             colors = CardDefaults.colors(containerColor = StarfishColors.Surface, focusedContainerColor = StarfishColors.Surface)) {
             Box(Modifier.fillMaxWidth(), content = image)
         }
-        Column(Modifier.padding(horizontal = 2.dp)) { caption(focused) }
+        if (caption != null) Column(Modifier.padding(horizontal = 2.dp).graphicsLayer { translationY = drop.toPx() }) { caption(focused) }
     }
 }
 

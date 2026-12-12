@@ -51,7 +51,7 @@ class SeerrProfileTest {
         var posts = 0
         val client = client(permissions = 32) { posts++ }
         try {
-            assertFailsWith<IllegalStateException> { Seerr(client).movieRequestProfiles(session) }
+            assertEquals(emptyList(), Seerr(client).movieRequestProfiles(session), "No choice to offer; the server default applies")
             assertFailsWith<IllegalStateException> { Seerr(client).request(session, item, emptyList(), choice) }
             assertEquals(0, posts)
         } finally { client.close() }

@@ -15,7 +15,7 @@ class LibraryAvailabilityTest {
         var wrong = false
         val client = HttpClient(MockEngine { r ->
             assertEquals("library.example", r.url.host)
-            assertEquals("viewer-token", r.headers["X-Emby-Token"])
+            assertEquals("viewer-token", tokenOf(r.headers["Authorization"]))
             assertNull(r.headers[HttpHeaders.Cookie])
             assertEquals("viewer", r.url.parameters["UserId"])
             if (r.url.encodedPath == "/Items") {

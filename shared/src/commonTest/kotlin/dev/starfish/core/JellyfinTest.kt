@@ -74,7 +74,7 @@ class JellyfinTest {
             assertEquals("40", request.url.parameters["Limit"])
             assertEquals("40", request.url.parameters["StartIndex"])
             assertFalse(request.url.parameters["Fields"].orEmpty().contains("MediaSources"))
-            assertEquals("fixture-session", request.headers["X-Emby-Token"])
+            assertEquals("fixture-session", tokenOf(request.headers["Authorization"]))
             assertTrue(request.headers["Authorization"].orEmpty().contains("Client=\"Starfish\""))
             respond(
                 """{"Items":[{"Id":"movie","Name":"Arrival","Type":"Movie"}],"TotalRecordCount":1}""",
@@ -180,7 +180,7 @@ class JellyfinTest {
             val p =
                 Jellyfin(client).playback(session, MediaItem("movie", "Movie"), buildJsonObject {})
             assertFalse(p.url.contains(session.token))
-            assertEquals(session.token, p.headers["X-Emby-Token"])
+            assertEquals(session.token, tokenOf(p.headers["Authorization"]))
             assertEquals("Direct play", p.method)
         } finally {
             client.close()

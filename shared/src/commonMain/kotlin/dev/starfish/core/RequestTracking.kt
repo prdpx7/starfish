@@ -1,6 +1,8 @@
 package dev.starfish.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /**
  * Enriches an owned Seerr request. Absence never means a failed search or a playable file.
@@ -29,7 +31,12 @@ class RequestTracking(private val backends: BackendClients) {
             return finish()
         }
         val connection = s.radarr ?: run {
-            steps[1] = JourneyStep("manager", "not_configured", "Connect Radarr in Settings for detailed tracking. Requests still run through Seerr.")
+            val download = fresh.seerrDownload ?: run {
+                steps[1] = JourneyStep("manager", "not_configured", "Connect Radarr in Settings for detailed tracking. Requests still run through Seerr.")
+                return finish()
+            }
+            val (next, nextSteps) = seerrProgress(download, result, steps, now)
+            result = next; steps.clear(); steps.addAll(nextSteps)
             return finish()
         }
         val movie = try { backends.movie(connection, fresh.mediaId) } catch (e: Exception) {
@@ -43,18 +50,23 @@ class RequestTracking(private val backends: BackendClients) {
         }
         if (fresh.metadataUnavailable && movie.title.isNotBlank()) result = result.copy(title = movie.title, imdbId = movie.imdbId ?: fresh.imdbId)
         steps[1] = JourneyStep("manager", "done", if (movie.monitored) "Radarr is monitoring this movie" else "Movie exists in Radarr but is not monitored", now)
-        val queue = optional { backends.queue(connection, movie.id) }
-        val history = optional { backends.history(connection, movie.id) }.orEmpty()
+        val tag = ownerSelectionTag(movie.id)
+        // Independent reads go out together: Radarr's queue and history, and releases chosen in Starfish.
+        val (queue, history, tagged) = coroutineScope {
+            val queue = async { optional { backends.queue(connection, movie.id) } }
+            val history = async { optional { backends.history(connection, movie.id) }.orEmpty() }
+            val tagged = async { s.downloader?.let { optional { backends.taggedTorrents(s, it, tag) } }.orEmpty() }
+            Triple(queue.await(), history.await(), tagged.await())
+        }
         val hashes = queue.orEmpty().mapNotNull { it.downloadId?.takeIf(String::isNotBlank)?.lowercase() }.distinct()
         if (hashes.size > 1) {
             steps[3] = JourneyStep("download", "unavailable", "Several downloads match this movie. Progress is unconfirmed.", now)
             return finish()
         }
         val grabbed = history.firstOrNull { it.eventType == "grabbed" && (hashes.isEmpty() || it.downloadId?.lowercase() == hashes.single()) }
-        val tag = ownerSelectionTag(movie.id)
         var hash = hashes.singleOrNull() ?: grabbed?.downloadId ?: previous?.transfer?.hash
         if (hash == null && s.downloader != null) {
-            val chosen = optional { backends.taggedTorrents(s, s.downloader, tag) }.orEmpty()
+            val chosen = tagged
             if (chosen.size > 1) {
                 steps[3] = JourneyStep("download", "unavailable", "Several releases chosen in Starfish match this movie. Progress is unconfirmed.", now)
                 return finish()
@@ -68,14 +80,16 @@ class RequestTracking(private val backends: BackendClients) {
         }
         // Radarr can grab its own release after the owner chose one; do not let that choice vanish silently.
         if ((grabbed != null || hashes.isNotEmpty()) && s.downloader != null) {
-            val left = optional { backends.taggedTorrents(s, s.downloader, tag) }.orEmpty().filterNot { it.hash.equals(hash, true) }
+            val left = tagged.filterNot { it.hash.equals(hash, true) }
             if (left.isNotEmpty()) steps[2] = steps[2].copy(detail = steps[2].detail +
                 " Your earlier choice ${left.first().name.ifBlank { "in Starfish" }} is still in qBittorrent and will not be imported.")
         }
         val record = queue.orEmpty().singleOrNull()
         if (movie.hasFile) {
+            steps[3] = JourneyStep("download", "done", "Download finished", now)
             steps[4] = JourneyStep("import", "done", "Radarr reports an imported movie file", now)
-            result = result.copy(stage = "scanning")
+            // The transfer is over; an old percentage would read as an unfinished download.
+            result = result.copy(stage = "scanning", percent = null, transfer = null, progressStale = false, progressUpdatedAt = null)
         }
         if (hash == null) {
             if (queue == null) steps[3] = JourneyStep("download", "unavailable", "Radarr queue could not be checked. An empty or unavailable queue is not a search outcome.")
@@ -83,7 +97,7 @@ class RequestTracking(private val backends: BackendClients) {
         }
         if (previous?.transfer?.hash?.equals(hash, true) == false)
             result = result.copy(percent = null, transfer = null, progressStale = false)
-        val downloader = s.downloader ?: return queueProgress(record, hash, movie, result, steps, now)
+        val downloader = s.downloader ?: return queueProgress(record, hash, movie, if (queue != null) fresh else null, result, steps, now)
             .let { (next, nextSteps) -> result = next; steps.clear(); steps.addAll(nextSteps); finish() }
         val torrent = try { backends.torrent(s, downloader, hash) } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -135,10 +149,17 @@ class RequestTracking(private val backends: BackendClients) {
      * Progress from Radarr's own view of the download, used when qBittorrent is not connected. Radarr polls
      * the download client about once a minute and reports no speed or seeds; those stay unknown.
      */
-    private fun queueProgress(record: ArrQueueItem?, hash: String, movie: ArrMovie, current: RequestStatus,
+    private fun queueProgress(record: ArrQueueItem?, hash: String, movie: ArrMovie, queueRead: RequestStatus?, current: RequestStatus,
         steps: List<JourneyStep>, now: Long): Pair<RequestStatus, List<JourneyStep>> {
         val next = steps.toMutableList()
         if (record == null || !record.downloadId.equals(hash, true)) {
+            if (movie.hasFile) return current to next
+            // A queue Radarr actually returned, no file, and no entry: the download was removed or failed. Drop the
+            // old progress so the viewer is not left on "0% downloaded" and can choose another release.
+            if (queueRead != null && !movie.hasFile && record == null) {
+                next[3] = JourneyStep("download", "unavailable", "The download Radarr chose is no longer in its queue. Find another release to continue.", now)
+                return queueRead.copy(percent = null, transfer = null, progressStale = false, progressUpdatedAt = null) to next
+            }
             next[3] = JourneyStep("download", "waiting", "Radarr linked a download that is not in its queue now. Import or removal has not been inferred.", now)
             return current to next
         }
@@ -170,6 +191,38 @@ class RequestTracking(private val backends: BackendClients) {
             next[4] = JourneyStep("import", "unavailable", messages.take(4).joinToString(" · ").ifBlank { "Radarr reports ${record.trackedDownloadState}" }, now)
             return result.copy(stage = "import_failed") to next
         }
+        return result to next
+    }
+
+    /**
+     * Progress Seerr copied from Radarr's queue, for viewers without a Radarr connection. It says a release
+     * was grabbed and how much is left; speed and seeds are not part of it and stay unknown.
+     */
+    private fun seerrProgress(download: SeerrDownload, current: RequestStatus, steps: List<JourneyStep>, now: Long):
+        Pair<RequestStatus, List<JourneyStep>> {
+        val next = steps.toMutableList()
+        val percent = download.percent
+        val complete = download.status == "completed" || percent == 100.0
+        val stage = when (download.status) {
+            "paused" -> "paused"
+            "failed" -> "failed"
+            "warning" -> "stalled"
+            else -> if (complete) "importing" else "downloading"
+        }
+        next[1] = JourneyStep("manager", "done", "Seerr sent this request to Radarr", now)
+        next[2] = JourneyStep("search", "done", "Radarr selected ${download.title.ifBlank { "a release" }}", now)
+        next[3] = JourneyStep("download", when { complete -> "done"; stage == "failed" -> "unavailable"; else -> "active" }, when (stage) {
+            "paused" -> "Download is paused"
+            "failed" -> "Radarr reports the download failed"
+            "stalled" -> "Radarr reports a problem with this download. Connect Radarr in Settings for the reason."
+            "importing" -> "Download complete. Import and library verification are still required."
+            else -> "Downloading · from Seerr, updated about every minute"
+        }, now)
+        if (complete) next[4] = JourneyStep("import", "active", "Waiting for Radarr to import the completed download", now)
+        val result = current.copy(stage = stage, percent = percent, progressStale = false,
+            transfer = TransferDetails(download.downloadId?.lowercase() ?: "seerr", download.status.ifBlank { "unknown" }, now,
+                download.size?.takeIf { it > 0 }, download.sizeLeft?.takeIf { it >= 0 }, null,
+                download.timeLeft?.let(::arrDurationSeconds)?.takeIf { it in 1 until 8_640_000 }, null))
         return result to next
     }
 

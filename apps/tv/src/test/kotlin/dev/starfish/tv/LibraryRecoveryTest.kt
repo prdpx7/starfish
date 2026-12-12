@@ -370,7 +370,7 @@ class LibraryRecoveryTest {
         assertTrue(body["IsPaused"]!!.jsonPrimitive.boolean)
         assertEquals("fixture-source", body["MediaSourceId"]!!.jsonPrimitive.content)
         assertEquals("fixture-play", body["PlaySessionId"]!!.jsonPrimitive.content)
-        assertTrue(reportRequests.all { it.getHeader("X-Emby-Token") == "fixture-viewer" })
+        assertTrue(reportRequests.all { tokenOf(it.getHeader("Authorization")) == "fixture-viewer" })
         assertNull(model.state.value.playback)
         assertEquals(12_340_000L, model.state.value.resume.first().resumeTicks)
     }
@@ -401,7 +401,7 @@ class LibraryRecoveryTest {
         model.report(current, 0, false, "Playing")
         await("New viewer report never reached HTTP") { reportRequests.size >= 2 }
         assertEquals(2, reportRequests.size)
-        assertEquals(listOf("fixture-viewer", "fixture-other"), reportRequests.map { it.getHeader("X-Emby-Token") })
+        assertEquals(listOf("fixture-viewer", "fixture-other"), reportRequests.map { tokenOf(it.getHeader("Authorization")) })
         assertTrue(reportRequests.all { it.requestUrl!!.encodedPath == "/Sessions/Playing" })
     }
 

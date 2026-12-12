@@ -78,8 +78,6 @@ fun SeriesScreen(state: LibraryState, model: LibraryModel) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             BrowseButton("Back", { model.select(null) }, Modifier.focusRequester(backFocus), navigation = true, icon = R.drawable.ic_player_back)
-            BrowseButton(if (item.userData.favorite) "In My List" else "My List", { model.toggleFavorite(item) }, enabled = !state.busy,
-                icon = if (item.userData.favorite) R.drawable.ic_check else R.drawable.ic_plus)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

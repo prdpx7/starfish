@@ -13,7 +13,7 @@ class PlaybackSubtitlesTest {
     private suspend fun playback(response: String, source: String? = null): Playback {
         val client = HttpClient(MockEngine { request ->
             assertEquals("media.example", request.url.host)
-            assertEquals(s.token, request.headers["X-Emby-Token"])
+            assertEquals(s.token, tokenOf(request.headers["Authorization"]))
             respond(response, headers = headersOf(HttpHeaders.ContentType, "application/json"))
         }) { starfishDefaults() }
         return try { Jellyfin(client).playback(s, MediaItem("movie", "Fixture movie"), buildJsonObject {}, sourceId = source) }
@@ -33,7 +33,7 @@ class PlaybackSubtitlesTest {
         assertEquals("English - External", track.label)
         assertEquals("https://media.example/jellyfin/Videos/movie/source/Subtitles/0/0/Stream.srt?copyTimestamps=true", track.url)
         assertFalse(track.url.contains("token"))
-        assertEquals(s.token, p.headers["X-Emby-Token"])
+        assertEquals(s.token, tokenOf(p.headers["Authorization"]))
         assertNull(p.subtitleNotice)
     }
 

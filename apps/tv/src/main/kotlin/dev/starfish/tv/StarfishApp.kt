@@ -41,9 +41,15 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.*
 import coil.compose.AsyncImage
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import dev.starfish.core.*
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
@@ -108,10 +114,19 @@ internal fun StarfishContent(state: LibraryState, model: LibraryModel, sample: B
                 }
                 val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 400
                 val navScope = rememberCoroutineScope()
-                val featured = if (page == "Home") state.resume.firstOrNull() ?: state.items.firstOrNull() else null
-                var heroVisible by remember(viewer) { mutableStateOf(true) }
-                if (featured != null) HomeBackdrop(featured, state.session!!, heroVisible)
+                val featured = if (page == "Home") homeFeatured(state.items, state.resume) else null
+                // In the rows, the bar steps aside and the spotlighted title takes the background.
+                var rowsMode by remember(viewer) { mutableStateOf(false) }
+                var spotlight by remember(viewer) { mutableStateOf<MediaItem?>(null) }
+                val barShown by androidx.compose.animation.core.animateFloatAsState(
+                    if (page == "Home" && rowsMode) 0f else 1f, label = "bar")
+                (spotlight?.takeIf { page == "Home" } ?: featured)?.let { HomeBackdrop(it, state.session!!) }
                 Column(Modifier.fillMaxSize().padding(horizontal = if (compact) 32.dp else 56.dp, vertical = if (compact) 16.dp else 24.dp)) {
+                    Column(Modifier.clipToBounds().layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val height = (placeable.height * barShown).roundToInt()
+                        layout(placeable.width, height) { placeable.place(0, height - placeable.height) }
+                    }.graphicsLayer { alpha = barShown }) {
                     // Entering the bar from content lands on the current destination, not the nearest tab.
                     Row(Modifier.fillMaxWidth().focusProperties {
                         enter = { (if (page == "Home") firstNavigation else focusTargets["nav:$page"]) ?: FocusRequester.Default }
@@ -128,7 +143,7 @@ internal fun StarfishContent(state: LibraryState, model: LibraryModel, sample: B
                         // Tabs sit together in one translucent capsule, centred like a tvOS tab bar.
                         Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0x1FFFFFFF)).padding(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            for ((destination, label) in listOf("Home" to "Home", "Discover" to "Search", "My List" to "My List", "Requests" to "Requests")) {
+                            for ((destination, label) in listOf("Home" to "Home", "Discover" to "Search", "Requests" to "Requests")) {
                                 val requester = if (destination == "Home") firstNavigation
                                     else focusTargets.getOrPut("nav:$destination") { FocusRequester() }
                                 val visibility = remember(destination) { BringIntoViewRequester() }
@@ -152,11 +167,12 @@ internal fun StarfishContent(state: LibraryState, model: LibraryModel, sample: B
                     }
                     if (sample) Text("Sample library", color = Color(0xFFE6B67C), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                     Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
+                    }
                     screenStates.SaveableStateProvider(page) {
                         when (page) {
-                            "Home", "My List" -> BrowseScreen(state, model, page,
+                            "Home" -> BrowseScreen(state, model, page,
                                 focusTargets = focusTargets, onFocused = { lastFocused = it },
-                                onHeroVisible = { heroVisible = it },
+                                onRowsMode = { rowsMode = it }, onSpotlight = { spotlight = it },
                                 onDiscover = { page = "Discover" },
                                 onHome = { page = "Home"; lastFocused = "nav:Home"; runCatching { firstNavigation.requestFocus() } })
                             else -> {
@@ -375,6 +391,8 @@ internal fun Artwork(
     modifier: Modifier,
     alignment: Alignment = Alignment.Center,
     role: ArtworkRole = if (backdrop) ArtworkRole.BACKDROP else ArtworkRole.POSTER,
+    /** Fill the frame even with artwork of the other orientation, instead of letterboxing it. */
+    fill: Boolean = false,
 ) {
     val context = LocalContext.current
     val source = item.artwork(role)
@@ -382,10 +400,17 @@ internal fun Artwork(
     val request = remember(item, session.server, session.userId, session.token, role, imageWidth) {
         dev.starfish.platform.artworkRequest(context, item, session, backdrop, imageWidth, role)
     }
-    var fitPoster by remember(request, role) { mutableStateOf(landscape && source?.portrait == true) }
+    var fitPoster by remember(request, role) { mutableStateOf(!fill && landscape && source?.portrait == true) }
     var loaded by remember(request) { mutableStateOf(false) }
-    Box(modifier.background(StarfishColors.Surface), contentAlignment = Alignment.Center) {
-        if (!loaded && role != ArtworkRole.BACKDROP) Text(item.title.take(1), color = StarfishColors.Tertiary, fontSize = 50.sp)
+    // A backdrop sits on the page canvas; a placeholder fill under it would be one more full-screen pass.
+    // Other artwork fills until its picture arrives and covers the frame (a letterboxed picture keeps the fill).
+    Box(if (role == ArtworkRole.BACKDROP) modifier else modifier.drawBehind { if (!loaded || fitPoster) drawRect(StarfishColors.Surface) },
+        contentAlignment = Alignment.Center) {
+        // Cards carry no caption on Home, so a missing picture still names the title.
+        if (!loaded && role != ArtworkRole.BACKDROP) Text(item.title, color = StarfishColors.Secondary, fontSize = 17.sp,
+            lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(14.dp).clearAndSetSemantics {})
         if (request != null)
             AsyncImage(
                 request,
@@ -395,7 +420,7 @@ internal fun Artwork(
                 onSuccess = {
                     loaded = true
                     val drawable = it.result.drawable
-                    if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0)
+                    if (!fill && drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0)
                         fitPoster = if (landscape) drawable.intrinsicWidth < drawable.intrinsicHeight * 1.35f
                             else drawable.intrinsicWidth > drawable.intrinsicHeight
                 },

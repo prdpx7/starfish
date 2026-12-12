@@ -25,7 +25,7 @@ class PlaybackDataSourceTest {
     private fun playback(server: MockWebServer): Playback {
         val base = server.url("/jellyfin").toString()
         return Playback(MediaItem("movie", "Fixture"), "$base/video.mp4", "source", "session",
-            mapOf("X-Emby-Token" to "fixture-viewer"), "Direct play", server = base)
+            mapOf("Authorization" to "MediaBrowser Token=\"fixture-viewer\""), "Direct play", server = base)
     }
 
     @Test fun videoSubtitleAndHlsChildRequestsUseHeadersNotQueryCredentials() {
@@ -41,7 +41,7 @@ class PlaybackDataSourceTest {
                 } finally { source.close() }
                 val request = server.takeRequest(2, TimeUnit.SECONDS)!!
                 assertEquals("/jellyfin/$path?segment=7", request.path)
-                assertEquals("fixture-viewer", request.getHeader("X-Emby-Token"))
+                assertEquals("fixture-viewer", tokenOf(request.getHeader("Authorization")))
             }
         }
     }

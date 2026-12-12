@@ -54,7 +54,7 @@ class BrowseIntegrationTest {
     }
     @Test fun nativeRemoteReturnsToTheHeroOpenerAndKeepsEpisodeArtwork() {
         compose.onNodeWithText("Home").assertIsFocused()
-        listOf("Home", "Discover", "My List", "Requests", "Settings").forEach { label ->
+        listOf("Home", "Discover", "Requests", "Settings").forEach { label ->
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -69,9 +69,8 @@ class BrowseIntegrationTest {
         compose.waitUntil { model.snapshot().selected?.id == fixture.episode.id }
         compose.waitUntil { !model.snapshot().detailLoading }
         compose.onNodeWithText("Resume").assertIsDisplayed().assertIsFocused()
-        compose.onNodeWithText("My List").assertIsDisplayed()
         compose.onNodeWithText("Browse series").assertIsDisplayed()
-        val actionBaselines = listOf("Resume", "My List", "Browse series").map { label ->
+        val actionBaselines = listOf("Resume", "Browse series").map { label ->
             val node = compose.onNodeWithText(label, useUnmergedTree = true)
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -85,7 +84,7 @@ class BrowseIntegrationTest {
         compose.onNodeWithText("More info").assertIsFocused()
         capture("hero-return")
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNode(hasText("The Last Orbit") and hasText("S2 · E3 · The Crossing") and hasClickAction()).assertIsFocused()
+        compose.onNode(hasContentDescription("The Last Orbit", substring = true) and hasClickAction() and isFocused()).assertExists()
         val focusedBounds = compose.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
         val density = compose.activity.resources.displayMetrics.density
         val safeBottom = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom -
@@ -96,29 +95,10 @@ class BrowseIntegrationTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitUntil { model.snapshot().selected != null }
         key(KeyEvent.KEYCODE_BACK)
-        compose.onNode(hasText("The Last Orbit") and hasText("S2 · E3 · The Crossing") and hasClickAction()).assertIsFocused()
+        compose.onNode(hasContentDescription("The Last Orbit", substring = true) and hasClickAction() and isFocused()).assertExists()
         navigation("Settings")
         compose.onNodeWithText("Connect Seerr").assertExists()
         key(KeyEvent.KEYCODE_BACK)
         compose.onNodeWithText("Home").assertIsFocused()
-    }
-    @Test fun myListHasItsOwnRowOffsetAndRestoresTheOpenedCard() {
-        navigation("My List")
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        repeat(5) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        val chosen = compose.onNode(isFocused()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }
-        val before = compose.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
-        capture("my-list-focused")
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitUntil { model.snapshot().selected != null }
-        key(KeyEvent.KEYCODE_BACK)
-        Assert.assertEquals(chosen, compose.onNode(isFocused()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text })
-        Assert.assertEquals(before, compose.onNode(isFocused()).fetchSemanticsNode().boundsInRoot)
-        navigation("Home")
-        compose.onNodeWithText("Resume").assertIsDisplayed()
-        navigation("My List")
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        capture("my-list-return")
-        Assert.assertEquals(chosen, compose.onNode(isFocused()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text })
     }
 }
