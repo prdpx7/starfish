@@ -93,6 +93,17 @@ class RadarrOwnerToolsTest {
         } finally { client.close() }
     }
 
+    @Test fun aRadarrAddressOnlyTheServerKnowsBecomesTheAddressUsedForSeerr() {
+        val seerrUrl = "http://192.168.1.20:5055"
+        assertEquals("192.168.1.20", reachableFromHere("radarr", seerrUrl), "Docker service name")
+        assertEquals("192.168.1.20", reachableFromHere("localhost", seerrUrl))
+        assertEquals("192.168.1.20", reachableFromHere("127.0.0.1", seerrUrl))
+        assertEquals("nas.local", reachableFromHere("radarr", "http://nas.local:5055"))
+        assertEquals("192.168.1.30", reachableFromHere("192.168.1.30", seerrUrl), "A LAN address is kept")
+        assertEquals("radarr.example.com", reachableFromHere("radarr.example.com", seerrUrl))
+        assertEquals("radarr", reachableFromHere("radarr", null), "Without a Seerr address nothing changes")
+    }
+
     @Test fun aViewerWhoIsNotAnAdminNeverReadsServiceKeys() = runTest {
         var reads = 0
         val client = seerr(permissions = 32) { reads++ }

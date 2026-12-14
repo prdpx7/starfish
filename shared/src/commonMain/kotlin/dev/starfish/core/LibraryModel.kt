@@ -70,6 +70,10 @@ data class LibraryState(
     val total: Int = 0,
     val catalog: List<CatalogTitle> = emptyList(),
     val catalogTitle: CatalogTitle? = null,
+    /** Titles like [catalogTitle] from Seerr, so a request page leads on to more of the same. */
+    val catalogRelated: List<CatalogTitle> = emptyList(),
+    /** Request pages opened one from another; Back returns through them. */
+    val catalogTrail: List<CatalogTitle> = emptyList(),
     val requests: List<RequestStatus> = emptyList(),
     val request: RequestStatus? = null,
     val releaseSearch: ReleaseSearch? = null,
@@ -237,7 +241,10 @@ open class LibraryModel(
                 val session = store.read()
                 ensureActive()
                 mutable.update {
-                    it.copy(booting = false, session = session, autoplay = session?.let(::readAutoplay) ?: false)
+                    // A signed-in start is loading until its first refresh ends: an empty list before that is
+                    // not an empty library, and must not say so.
+                    it.copy(booting = false, session = session, loading = session != null,
+                        autoplay = session?.let(::readAutoplay) ?: false)
                 }
                 if (session != null) {
                     val lease = cache.activate(session).also { cacheLease = it }
@@ -317,7 +324,7 @@ open class LibraryModel(
                 ensureActive()
                 store.save(session)
                 cacheLease = cache.activate(session)
-                mutable.value = LibraryState(booting = false, session = session, autoplay = readAutoplay(session))
+                mutable.value = LibraryState(booting = false, session = session, loading = true, autoplay = readAutoplay(session))
                 loadedAt = 0
                 refresh(force = true)
             } catch (e: Exception) {
@@ -350,6 +357,7 @@ open class LibraryModel(
                     LibraryState(
                         booting = false,
                         session = session,
+                        loading = true,
                         autoplay = readAutoplay(session),
                         seerrError = warning,
                     )
@@ -711,14 +719,15 @@ open class LibraryModel(
             }
     }
 
-    fun play(item: MediaItem, compatible: Boolean = false, sourceId: String? = null, audioIndex: Int? = null) {
+    fun play(item: MediaItem, compatible: Boolean = false, sourceId: String? = null, audioIndex: Int? = null, remux: Boolean = false,
+        audioOnly: Boolean = false) {
         if (mutable.value.busy || item.location in setOf("Virtual", "Offline")) return
         val session = mutable.value.session ?: return
         mutable.update { it.copy(busy = true, error = null) }
         playJob =
             viewModelScope.launch(Dispatchers.IO) {
                 try {
-                    val playback = api.playback(session, item, app.profile, compatible, sourceId, audioIndex)
+                    val playback = api.playback(session, item, app.profile, compatible, sourceId, audioIndex, remux, audioOnly)
                     ensureActive()
                     if (!isCurrent(session)) return@launch
                     nextEpisodeJob?.cancel()
@@ -860,11 +869,13 @@ open class LibraryModel(
         }
     }
 
-    fun retryPlayback(positionMs: Long, compatible: Boolean, audioIndex: Int? = mutable.value.playback?.audioIndex) {
+    fun retryPlayback(positionMs: Long, compatible: Boolean, audioIndex: Int? = mutable.value.playback?.audioIndex,
+        remux: Boolean = mutable.value.playback?.remux == true,
+        audioOnly: Boolean = compatible && mutable.value.playback?.audioOnly == true) {
         val previous = mutable.value.playback ?: return
         val item = previous.item.copy(userData = previous.item.userData.copy(positionTicks = positionMs.coerceAtLeast(0) * 10_000))
         closePlayer(positionMs)
-        play(item, compatible = compatible, sourceId = previous.sourceId, audioIndex = audioIndex)
+        play(item, compatible = compatible, sourceId = previous.sourceId, audioIndex = audioIndex, remux = remux, audioOnly = audioOnly)
     }
 
     /** Renegotiates a converted stream with another source audio track, continuing from the same position. */
@@ -1050,15 +1061,44 @@ open class LibraryModel(
         }
     }
 
-    fun selectCatalog(item: CatalogTitle?) {
+    /** Opens a request page from outside (search, a library title); starts a fresh trail. */
+    fun selectCatalog(item: CatalogTitle?) = showCatalog(item, emptyList())
+
+    /** Opens a title from "More like this" on a request page; Back returns to the page it came from. */
+    fun openRelatedCatalog(item: CatalogTitle) {
+        val current = mutable.value.catalogTitle ?: return selectCatalog(item)
+        showCatalog(item, (mutable.value.catalogTrail + current).takeLast(20))
+    }
+
+    /** Back from a request page: the previous one in the trail, or out of the catalog. */
+    fun closeCatalog() {
+        val trail = mutable.value.catalogTrail
+        if (trail.isEmpty()) showCatalog(null, emptyList()) else showCatalog(trail.last(), trail.dropLast(1))
+    }
+
+    /** Checks the current request page again without losing the way back. */
+    fun refreshCatalog() {
+        mutable.value.catalogTitle?.let { showCatalog(it, mutable.value.catalogTrail) }
+    }
+
+    private fun showCatalog(item: CatalogTitle?, trail: List<CatalogTitle>) {
         detailJob?.cancel()
         mutable.update {
-            it.copy(catalogTitle = item?.copy(availability = "checking"), error = null)
+            it.copy(catalogTitle = item?.copy(availability = "checking"), error = null,
+                catalogRelated = if (item != null && it.catalogTitle?.id == item.id && it.catalogTitle.type == item.type) it.catalogRelated else emptyList(),
+                catalogTrail = if (item == null) emptyList() else trail)
         }
         val s = mutable.value.session ?: return
         if (item == null) return
         detailJob =
             viewModelScope.launch(Dispatchers.IO) {
+                // More like this loads beside the details and never blocks or fails them.
+                launch {
+                    val related = quietly { seerr.recommendations(s, item.type, item.id, includeAvailable = true) }.orEmpty()
+                    if (isCurrent(s)) mutable.update {
+                        if (it.catalogTitle?.id == item.id && it.catalogTitle.type == item.type) it.copy(catalogRelated = related) else it
+                    }
+                }
                 try {
                     val detail = seerr.detail(s, item)
                     val library = app.availability.check(s, detail)
@@ -1128,11 +1168,11 @@ open class LibraryModel(
                         when (receipt.status) { 1 -> "approval"; 2 -> "requested"; 3 -> "denied"; 4 -> "failed"; else -> "unknown" },
                         evidence =
                             listOf(
-                                "Seerr acknowledged this request. Approval and library availability will be checked next."
+                                "Seerr received this request. Approval and the download come next."
                             ),
                         seasons = seasons, imdbId = current.imdbId,
                     )
-                mutable.update { it.copy(catalogTitle = null, request = accepted) }
+                mutable.update { it.copy(catalogTitle = null, catalogTrail = emptyList(), catalogRelated = emptyList(), request = accepted) }
                 loadRequests(force = true)
             } catch (e: Exception) {
                 e.rethrowIfCancelled()
@@ -1151,7 +1191,7 @@ open class LibraryModel(
                 val request = seerr.ownedRequest(s, id)
                 ensureActive()
                 if (isCurrent(s)) {
-                    mutable.update { it.copy(catalogTitle = null) }
+                    mutable.update { it.copy(catalogTitle = null, catalogTrail = emptyList(), catalogRelated = emptyList()) }
                     selectRequest(request)
                 }
             } catch (e: Exception) {
@@ -1254,8 +1294,8 @@ open class LibraryModel(
                 val match = library?.match
                 val confirmed = if (observed.mediaType == "movie" && match?.sourceId != null)
                     observed.copy(stage = "ready", jellyfinItemId = match.itemId, jellyfinSourceId = match.sourceId,
-                        steps = observed.steps.map { if (it.id == "library") JourneyStep("library", "done", "Provider identity and playable source confirmed under your profile", app.clock.epochMillis()) else it },
-                        evidence = observed.evidence + "Jellyfin confirms the provider identity and selected source under your profile.") else observed
+                        steps = observed.steps.map { if (it.id == "library") JourneyStep("library", "done", "In your Jellyfin library and ready to play", app.clock.epochMillis()) else it },
+                        evidence = observed.evidence + "Jellyfin has this title in your library and can play it.") else observed
                 ensureActive()
                 if (isCurrent(s)) {
                     lease?.let { cache.write(it, "request:${request.id}", StarfishJson.encodeToString(confirmed)) }
@@ -1272,7 +1312,7 @@ open class LibraryModel(
                         if (last?.id == request.id) state.copy(request = last.copy(
                             stage = if (last.transfer != null) last.stage else "unknown", progressStale = last.transfer != null,
                             jellyfinItemId = null, jellyfinSourceId = null,
-                            steps = last.steps.map { step -> if (step.id == "request") step.copy(status = "unavailable", detail = "Seerr could not be refreshed. Showing the last confirmed observations.") else step },
+                            steps = last.steps.map { step -> if (step.id == "request") step.copy(status = "unavailable", detail = "Couldn’t reach Seerr. Showing what it last reported.") else step },
                         )) else state
                     }
                 }
@@ -1376,7 +1416,7 @@ open class LibraryModel(
                 val media = api.item(s, id)
                 ensureActive()
                 if (!isCurrent(s)) return@launch
-                mutable.update { it.copy(catalogTitle = null) }
+                mutable.update { it.copy(catalogTitle = null, catalogTrail = emptyList(), catalogRelated = emptyList()) }
                 select(media)
             } catch (e: Exception) {
                 e.rethrowIfCancelled()

@@ -56,6 +56,7 @@ data class MovieRequestProfile(val serverId: Int, val profileId: Int, val server
     val mediaInfo: SeerrMedia? = null,
     val seasons: List<SeerrSeason> = emptyList(),
     val imdbId: String? = null,
+    val voteAverage: Double? = null,
 ) {
     fun catalog(type: String = mediaType, userId: Int? = null) = CatalogTitle(
         id, title ?: name ?: "Untitled", type, overview,
@@ -65,6 +66,7 @@ data class MovieRequestProfile(val serverId: Int, val profileId: Int, val server
         tvdbId = mediaInfo?.tvdbId,
         mappedLibraryId = mediaInfo?.jellyfinMediaId,
         imdbId = imdbId,
+        rating = voteAverage,
         requestId = mediaInfo?.requests?.firstOrNull {
             userId != null && it.requestedBy?.id == userId && !it.is4k && it.status in setOf(1, 2, 4, 5)
         }?.id,
@@ -103,11 +105,11 @@ class Seerr(private val client: HttpClient) {
         val cookie = response.headers.getAll(HttpHeaders.SetCookie).orEmpty()
             .map { it.substringBefore(';') }
             .singleOrNull { it.startsWith("connect.sid=") && it.length > "connect.sid=".length }
-            ?: throw SeerrException("Seerr did not establish a viewer session.")
+            ?: throw SeerrException("Seerr didn’t sign you in.")
         val signedIn = session.copy(seerrUrl = base, seerrCookie = cookie, seerrUserId = user.id)
         if (user.id <= 0 || user.jellyfinUserId != session.userId) {
             runCatching { logout(signedIn) }
-            throw SeerrException("The Seerr account does not match your Jellyfin profile.")
+            throw SeerrException("This Seerr account isn’t your Jellyfin account.")
         }
         verify(signedIn)
         signedIn
@@ -116,7 +118,7 @@ class Seerr(private val client: HttpClient) {
     private suspend fun verify(s: Session): SeerrUser {
         val user: SeerrUser = client.get(endpoint(s, "/auth/me")) { authorize(s) }.body()
         if (user.id != s.seerrUserId || user.jellyfinUserId != s.userId)
-            throw SeerrException("The Seerr session no longer matches your library profile. Connect Seerr again.", true)
+            throw SeerrException("Seerr is signed in as a different account. Connect Seerr again.", true)
         return user
     }
 
@@ -143,7 +145,8 @@ class Seerr(private val client: HttpClient) {
         val server = servers.firstOrNull { it.isDefault && !it.is4k } ?: return@call null
         if (server.hostname.isBlank() || server.apiKey.isBlank() || server.port !in 1..65535) return@call null
         val base = server.baseUrl.trim().trimEnd('/').let { if (it.isEmpty() || it.startsWith("/")) it else "/$it" }
-        ApiConnection("${if (server.useSsl) "https" else "http"}://${server.hostname.trim()}:${server.port}$base", server.apiKey)
+        val host = reachableFromHere(server.hostname, s.seerrUrl)
+        ApiConnection("${if (server.useSsl) "https" else "http"}://$host:${server.port}$base", server.apiKey)
     }
 
     suspend fun discover(s: Session, query: String): CatalogPage = call {
@@ -171,17 +174,18 @@ class Seerr(private val client: HttpClient) {
     }
 
     /**
-     * TMDB recommendations through Seerr, the same list Seerr shows under a title. Titles already in the library
-     * (status 5, or 4 partly) are left to Jellyfin's own "more like this".
+     * TMDB recommendations through Seerr, the same list Seerr shows under a title. Under a library title, titles
+     * already in the library (status 5) are left to Jellyfin's own "more like this"; a request page passes
+     * [includeAvailable] so its row can lead back into the library too.
      */
-    suspend fun recommendations(s: Session, type: String, tmdbId: Int): List<CatalogTitle> = call {
+    suspend fun recommendations(s: Session, type: String, tmdbId: Int, includeAvailable: Boolean = false): List<CatalogTitle> = call {
         require(type in setOf("movie", "tv") && tmdbId > 0)
         val data: SeerrResults = client.get(endpoint(s, "/$type/$tmdbId/recommendations")) {
             authorize(s)
             parameter("page", 1)
             timeout { requestTimeoutMillis = 10_000 }
         }.body()
-        data.results.filter { it.mediaInfo?.status != 5 && (it.title ?: it.name) != null }
+        data.results.filter { (includeAvailable || it.mediaInfo?.status != 5) && (it.title ?: it.name) != null }
             .take(16).map { it.catalog(type, s.seerrUserId) }
     }
 
@@ -273,12 +277,12 @@ class Seerr(private val client: HttpClient) {
         return RequestStatus(
             r.id, r.media.tmdbId, r.type, title.name, title.overview, stage,
             evidence = listOf(when (r.status) {
-                1 -> "Seerr is waiting for approval. Acquisition has not been approved."
-                2 -> "Seerr approved this request. Transfer, import and Jellyfin availability are checked separately."
+                1 -> "Seerr is waiting for an owner to approve this request."
+                2 -> "Seerr approved this request. The steps below follow the download and import."
                 3 -> "Seerr reports that this request was declined."
-                4 -> "Seerr reports that this request failed. Check the request before retrying."
-                5 -> "Seerr marks this request complete. A playable source must still be confirmed under your Jellyfin profile."
-                else -> "Seerr returned an unrecognized request status. Approval and completion are unconfirmed."
+                4 -> "Seerr reports that this request failed. Check it in Seerr before you retry."
+                5 -> "Seerr marks this request complete. Play appears when Jellyfin has it in your library."
+                else -> "Seerr returned a status Starfish doesn’t know. Check the request in Seerr."
             }),
             updatedAt = r.updatedAt, requestedAt = r.createdAt, posterPath = title.posterPath,
             seasons = r.seasons.map { it.seasonNumber }.distinct().sorted(),
@@ -302,9 +306,9 @@ class Seerr(private val client: HttpClient) {
             }
             existing(s, current, item.type, seasons)?.let { return@call RequestReceipt(it.id, it.status) }
             if (profile != null) {
-                require(item.type == "movie") { "Movie acquisition profiles cannot be used for series." }
+                require(item.type == "movie") { "A movie quality profile can’t be used for a series." }
                 check(movieRequestProfiles(s).any { it.serverId == profile.serverId && it.profileId == profile.profileId }) {
-                    "This acquisition profile is no longer available. Choose a profile again."
+                    "This quality profile no longer exists. Choose another."
                 }
             }
             try {
@@ -315,7 +319,7 @@ class Seerr(private val client: HttpClient) {
                 }.body()
                 checkOwner(s, accepted)
                 check(accepted.id > 0 && accepted.media.tmdbId == item.id && accepted.type == item.type && !accepted.is4k) {
-                    "Seerr did not confirm the selected media identity. Check Requests."
+                    "Seerr didn’t confirm which title you requested. Check Requests."
                 }
                 RequestReceipt(accepted.id, accepted.status)
             } catch (e: Exception) {
@@ -358,7 +362,7 @@ class Seerr(private val client: HttpClient) {
         if (e.response.status.value == 401) metadataLock.withLock { metadata.clear(); metadataGeneration++ }
         throw when (e.response.status.value) {
             401 -> SeerrException("Your Seerr session expired. Connect Seerr again in Settings. Your library still works.", true)
-            403 -> SeerrException("Your Seerr account is not permitted to perform this action.")
+            403 -> SeerrException("Your Seerr account isn’t allowed to do this.")
             400 -> {
                 val message = runCatching {
                     StarfishJson.parseToJsonElement(e.response.bodyAsText()).jsonObject["message"]?.jsonPrimitive?.contentOrNull
@@ -368,4 +372,18 @@ class Seerr(private val client: HttpClient) {
             else -> SeerrException("Seerr could not complete this action (HTTP ${e.response.status.value}). Try again.")
         }
     }
+}
+
+/**
+ * Seerr often reaches Radarr by a Docker service name (`radarr`) or by loopback, which only work on the server
+ * itself. Radarr then runs on the same machine as Seerr, so the address this device already uses for Seerr
+ * reaches it too. Any other host name or address is kept as Seerr has it.
+ */
+internal fun reachableFromHere(hostname: String, seerrUrl: String?): String {
+    val host = hostname.trim()
+    val seerrHost = seerrUrl?.let { runCatching { Url(it).host }.getOrNull() }?.takeIf { it.isNotBlank() } ?: return host
+    val loopback = host.equals("localhost", ignoreCase = true) || host.startsWith("127.") ||
+        host == "0.0.0.0" || host.trim('[', ']') == "::1"
+    val serviceName = '.' !in host && ':' !in host
+    return if (loopback || serviceName) seerrHost else host
 }

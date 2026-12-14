@@ -19,6 +19,8 @@ data class CatalogTitle(
     val mappedLibraryId: String? = null,
     val requestId: Int? = null,
     val imdbId: String? = null,
+    /** TMDB's average score out of 10, as Seerr passes it; null or 0 when nobody has rated it. */
+    val rating: Double? = null,
 )
 
 @Serializable data class CatalogPage(val items: List<CatalogTitle> = emptyList())
@@ -106,24 +108,24 @@ fun requestLabel(stage: String) = when (stage) {
 }
 
 fun requestSummary(stage: String): String = when (stage) {
-    "approval" -> "An owner needs to approve this request before acquisition can begin."
+    "approval" -> "An owner needs to approve this request before it downloads."
     "denied" -> "An owner declined this request. It will not be downloaded."
-    "requested" -> "Your request is saved. No transfer has been confirmed yet."
-    "acquiring" -> "Your request is approved. A transfer has not been confirmed. Check the journey below for current observations."
-    "available_unconfirmed" -> "Seerr reports availability. A matching copy must still be confirmed in your authorized Jellyfin library before Play is offered."
-    "search_queued" -> "The library manager accepted the search. It will run when a worker is available."
-    "searching" -> "Your sources are being checked for a matching release."
-    "not_found" -> "The search finished, but your configured sources returned no releases. Nothing was sent to the downloader."
-    "selecting" -> "Sources returned releases. The library manager will choose a copy that matches your quality and language rules."
-    "indexer_error" -> "One or more sources could not finish the search. Availability is not confirmed."
-    "search_error" -> "The library manager could not finish the search. Your request is saved."
-    "rejected" -> "Releases were found, but none met your quality or language rules."
+    "requested" -> "Your request is saved. No download has started yet."
+    "acquiring" -> "Your request is approved. No download has started yet. The steps below show what each service last reported."
+    "available_unconfirmed" -> "Seerr says this is available. Play appears when Jellyfin has it in your library."
+    "search_queued" -> "Radarr or Sonarr has queued the search."
+    "searching" -> "Radarr or Sonarr is searching your indexers for a matching release."
+    "not_found" -> "The search found no releases. Nothing was downloaded."
+    "selecting" -> "The search found releases. Radarr or Sonarr picks the one that fits your quality and language rules."
+    "indexer_error" -> "Some indexers couldn’t finish the search. Try again later."
+    "search_error" -> "Radarr or Sonarr couldn’t finish the search. Your request is saved."
+    "rejected" -> "The search found releases, but none fit your quality or language rules."
     "downloading" -> "A matching release is downloading to your server."
-    "paused" -> "The transfer is paused. Downloaded data is kept."
-    "stalled" -> "The transfer is not receiving data. Its progress is kept."
-    "importing" -> "The transfer is complete. Waiting for the library manager to add the file."
-    "import_failed" -> "The file downloaded, but the library manager could not import it. Check the cause below."
-    "scanning" -> "The file was imported. Waiting for Jellyfin to make it available."
-    "ready" -> "The title is available in your library. Playback is checked when you press Play."
-    else -> "We could not confirm the current state. Check again for a fresh update."
+    "paused" -> "The download is paused. What it downloaded is kept."
+    "stalled" -> "The download isn’t receiving data. Its progress is kept."
+    "importing" -> "The download finished. Waiting for Radarr or Sonarr to add the file."
+    "import_failed" -> "The file downloaded, but Radarr or Sonarr couldn’t add it to your library. The cause is below."
+    "scanning" -> "The file is in your library folder. Waiting for Jellyfin to list it."
+    "ready" -> "It’s in your library and ready to play."
+    else -> "Couldn’t get the latest status. Check again."
 }

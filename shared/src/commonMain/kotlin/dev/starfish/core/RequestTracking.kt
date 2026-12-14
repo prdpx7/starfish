@@ -15,19 +15,19 @@ class RequestTracking(private val backends: BackendClients) {
         val steps = mutableListOf(
             JourneyStep("request", if (fresh.stage == "approval") "active" else if (fresh.stage == "unknown") "waiting" else "done",
                 if (fresh.stage in setOf("requested", "acquiring", "available_unconfirmed")) "Seerr approved and saved this request" else requestLabel(fresh.stage), now),
-            JourneyStep("manager", "waiting", "Library manager not yet observed"),
-            JourneyStep("search", "waiting", "Release selection not yet observed"),
-            JourneyStep("download", "waiting", "No linked torrent observed"),
+            JourneyStep("manager", "waiting", "No update from Radarr or Sonarr yet"),
+            JourneyStep("search", "waiting", "No release chosen yet"),
+            JourneyStep("download", "waiting", "No download linked yet"),
             JourneyStep("import", "waiting", "Waiting for an imported movie file"),
-            JourneyStep("library", "waiting", "A playable Jellyfin source has not been confirmed"),
+            JourneyStep("library", "waiting", "Not in your Jellyfin library yet"),
         )
         var result = fresh.keepTracking(previous)
         fun finish() = result.copy(steps = steps.toList())
         if (fresh.stage in setOf("approval", "denied", "failed")) return fresh.copy(steps = steps)
         if (fresh.mediaType != "movie" || fresh.is4k) {
             steps[1] = JourneyStep("manager", "not_configured", if (fresh.mediaType == "tv")
-                "Sonarr tracking is not connected. Seerr can still handle configured TV requests."
-                else "A separate UHD tracking connection has not been configured.")
+                "Sonarr isn’t connected here. Seerr still handles TV requests."
+                else "No separate 4K Radarr is connected here.")
             return finish()
         }
         val connection = s.radarr ?: run {
@@ -41,11 +41,11 @@ class RequestTracking(private val backends: BackendClients) {
         }
         val movie = try { backends.movie(connection, fresh.mediaId) } catch (e: Exception) {
             if (e is CancellationException) throw e
-            steps[1] = JourneyStep("manager", "unavailable", "Radarr could not be checked. Last confirmed progress is retained.")
+            steps[1] = JourneyStep("manager", "unavailable", "Couldn’t reach Radarr. Showing the last progress it reported.")
             return finish()
         }
         if (movie == null) {
-            steps[1] = JourneyStep("manager", "waiting", "Radarr has not listed this movie. This does not establish a failure.", now)
+            steps[1] = JourneyStep("manager", "waiting", "Radarr hasn’t added this movie yet. That doesn’t mean anything failed.", now)
             return finish()
         }
         if (fresh.metadataUnavailable && movie.title.isNotBlank()) result = result.copy(title = movie.title, imdbId = movie.imdbId ?: fresh.imdbId)
@@ -60,7 +60,7 @@ class RequestTracking(private val backends: BackendClients) {
         }
         val hashes = queue.orEmpty().mapNotNull { it.downloadId?.takeIf(String::isNotBlank)?.lowercase() }.distinct()
         if (hashes.size > 1) {
-            steps[3] = JourneyStep("download", "unavailable", "Several downloads match this movie. Progress is unconfirmed.", now)
+            steps[3] = JourneyStep("download", "unavailable", "Several downloads match this movie, so Starfish can’t tell which one to follow.", now)
             return finish()
         }
         val grabbed = history.firstOrNull { it.eventType == "grabbed" && (hashes.isEmpty() || it.downloadId?.lowercase() == hashes.single()) }
@@ -68,7 +68,7 @@ class RequestTracking(private val backends: BackendClients) {
         if (hash == null && s.downloader != null) {
             val chosen = tagged
             if (chosen.size > 1) {
-                steps[3] = JourneyStep("download", "unavailable", "Several releases chosen in Starfish match this movie. Progress is unconfirmed.", now)
+                steps[3] = JourneyStep("download", "unavailable", "Several releases chosen in Starfish match this movie, so Starfish can’t tell which one to follow.", now)
                 return finish()
             }
             hash = chosen.singleOrNull()?.hash
@@ -76,7 +76,7 @@ class RequestTracking(private val backends: BackendClients) {
         if (grabbed != null) {
             steps[2] = JourneyStep("search", "done", "Radarr selected ${grabbed.sourceTitle.ifBlank { "a release" }} via ${grabbed.data["indexer"] ?: "an indexer"} · ${grabbed.date}", now)
         } else if (hashes.isNotEmpty()) {
-            steps[2] = JourneyStep("search", "done", "Radarr linked a selected release to its download queue. Indexer details were not observed.", now)
+            steps[2] = JourneyStep("search", "done", "Radarr added a release to its download queue. It didn’t say which indexer.", now)
         }
         // Radarr can grab its own release after the owner chose one; do not let that choice vanish silently.
         if ((grabbed != null || hashes.isNotEmpty()) && s.downloader != null) {
@@ -92,7 +92,7 @@ class RequestTracking(private val backends: BackendClients) {
             result = result.copy(stage = "scanning", percent = null, transfer = null, progressStale = false, progressUpdatedAt = null)
         }
         if (hash == null) {
-            if (queue == null) steps[3] = JourneyStep("download", "unavailable", "Radarr queue could not be checked. An empty or unavailable queue is not a search outcome.")
+            if (queue == null) steps[3] = JourneyStep("download", "unavailable", "Couldn’t check Radarr’s download queue. That says nothing about the search.")
             return finish()
         }
         if (previous?.transfer?.hash?.equals(hash, true) == false)
@@ -101,11 +101,11 @@ class RequestTracking(private val backends: BackendClients) {
             .let { (next, nextSteps) -> result = next; steps.clear(); steps.addAll(nextSteps); finish() }
         val torrent = try { backends.torrent(s, downloader, hash) } catch (e: Exception) {
             if (e is CancellationException) throw e
-            steps[3] = JourneyStep("download", "unavailable", "qBittorrent could not be checked. Last confirmed progress is retained.")
+            steps[3] = JourneyStep("download", "unavailable", "Couldn’t reach qBittorrent. Showing the last progress it reported.")
             return finish()
         }
         if (torrent == null) {
-            steps[3] = JourneyStep("download", "waiting", "The linked torrent was not returned. Import or removal has not been inferred.", now)
+            steps[3] = JourneyStep("download", "waiting", "qBittorrent no longer lists this download. It may have been imported or removed.", now)
             return finish()
         }
         val ownerChosen = grabbed == null && torrent.hasTag(tag)
@@ -131,7 +131,7 @@ class RequestTracking(private val backends: BackendClients) {
             "stalledDL" -> "qBittorrent reports a stalled download"
             "pausedDL", "stoppedDL" -> "Download is paused"
             "error", "missingFiles" -> "qBittorrent reports ${torrent.state}"
-            else -> if (complete) "Download complete. Import and library verification are still required." else "Downloading · ${torrent.seeds ?: "unknown"} connected seeds"
+            else -> if (complete) "Download complete. Waiting for Radarr to add it to your library." else "Downloading · ${torrent.seeds ?: "unknown"} connected seeds"
         }
         steps[3] = JourneyStep("download", if (complete) "done" else if (state == "failed") "unavailable" else "active", detail, now)
         if (!movie.hasFile && complete) steps[4] = if (ownerChosen) importChosen(connection, movie, torrent, now)
@@ -160,7 +160,7 @@ class RequestTracking(private val backends: BackendClients) {
                 next[3] = JourneyStep("download", "unavailable", "The download Radarr chose is no longer in its queue. Find another release to continue.", now)
                 return queueRead.copy(percent = null, transfer = null, progressStale = false, progressUpdatedAt = null) to next
             }
-            next[3] = JourneyStep("download", "waiting", "Radarr linked a download that is not in its queue now. Import or removal has not been inferred.", now)
+            next[3] = JourneyStep("download", "waiting", "This download is no longer in Radarr’s queue. It may have been imported or removed.", now)
             return current to next
         }
         val messages = record.statusMessages.flatMap { listOf(it.title) + it.messages }.filter { it.isNotBlank() }
@@ -183,7 +183,7 @@ class RequestTracking(private val backends: BackendClients) {
             stalled -> messages.first { it.contains("stalled", true) }
             stage == "paused" -> "Download is paused"
             stage == "failed" -> record.errorMessage ?: messages.firstOrNull() ?: "Radarr reports the download failed"
-            complete -> "Download complete. Import and library verification are still required."
+            complete -> "Download complete. Waiting for Radarr to add it to your library."
             else -> "Downloading · from Radarr, updated about every minute"
         }, now)
         if (!movie.hasFile && complete) next[4] = JourneyStep("import", "active", "Waiting for Radarr to import the completed download", now)
@@ -215,7 +215,7 @@ class RequestTracking(private val backends: BackendClients) {
             "paused" -> "Download is paused"
             "failed" -> "Radarr reports the download failed"
             "stalled" -> "Radarr reports a problem with this download. Connect Radarr in Settings for the reason."
-            "importing" -> "Download complete. Import and library verification are still required."
+            "importing" -> "Download complete. Waiting for Radarr to add it to your library."
             else -> "Downloading · from Seerr, updated about every minute"
         }, now)
         if (complete) next[4] = JourneyStep("import", "active", "Waiting for Radarr to import the completed download", now)
@@ -229,7 +229,7 @@ class RequestTracking(private val backends: BackendClients) {
     private suspend fun importChosen(connection: ApiConnection, movie: ArrMovie, torrent: TorrentObservation, now: Long): JourneyStep {
         val status = try { backends.importStatus(connection, torrent.hash) } catch (e: Exception) {
             if (e is CancellationException) throw e
-            return JourneyStep("import", "unavailable", "Radarr's import activity could not be checked. Nothing was imported.", now)
+            return JourneyStep("import", "unavailable", "Couldn’t check whether Radarr imported the file.", now)
         }
         importOutcome(status, now)?.let { return it }
         val check = try { backends.importCheck(connection, movie, torrent) } catch (e: Exception) {
@@ -241,7 +241,7 @@ class RequestTracking(private val backends: BackendClients) {
         // The preview can take seconds; another device may have started the import meanwhile.
         val latest = try { backends.importStatus(connection, torrent.hash) } catch (e: Exception) {
             if (e is CancellationException) throw e
-            return JourneyStep("import", "unavailable", "Radarr's import activity could not be checked. Nothing was imported.", now)
+            return JourneyStep("import", "unavailable", "Couldn’t check whether Radarr imported the file.", now)
         }
         importOutcome(latest, now)?.let { return it }
         return try {

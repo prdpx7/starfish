@@ -237,6 +237,21 @@ class LibraryModelTest {
         }
     }
 
+    @Test fun aSignedInStartIsLoadingUntilTheLibraryAnswersNeverEmpty() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val model = owner(block = { request ->
+            gate.await()
+            respond("""{"Items":[{"Id":"movie","Name":"Fixture film","Type":"Movie"}],"TotalRecordCount":1}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }).model
+        // Every state between start and the first answer is booting or loading: none can read as an empty library.
+        val started = await(model) { !it.booting && it.session != null }
+        assertTrue(started.loading, "A restored session must show loading, not an empty library, before Jellyfin answers")
+        gate.complete(Unit)
+        val loaded = await(model) { !it.loading }
+        assertEquals("movie", loaded.items.single().id)
+    }
+
     @Test fun secureStorageFailureIsRetryableAndCannotReplaceSavedCredentials() = runTest {
         val store = Sessions(session).apply { failRead = true }
         val owner = owner(store)
@@ -491,7 +506,7 @@ class LibraryModelTest {
         val retried = await(model) { it.playback != null && it.playback !== first && !it.busy }
         assertEquals("selected", retried.playback?.sourceId)
         assertEquals(123_450_000L, retried.playback?.item?.resumeTicks)
-        assertEquals("Server-compatible stream", retried.playback?.method)
+        assertEquals("Compatible stream", retried.playback?.method)
         val request = negotiations.receive()
         val body = (request.body as io.ktor.http.content.TextContent).text
         assertTrue(body.contains("\"StartTimeTicks\":123450000"))

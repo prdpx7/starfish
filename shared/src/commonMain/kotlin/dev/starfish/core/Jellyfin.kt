@@ -200,7 +200,12 @@ class Jellyfin(private val client: HttpClient, private val deviceName: String = 
         compatible: Boolean = false,
         sourceId: String? = null,
         audioIndex: Int? = null,
+        /** Ask for the file repackaged with its streams copied, for a container the device's parser refuses. */
+        remux: Boolean = false,
+        /** With [compatible]: copy the picture as it is and convert only the audio, the cheap half for the server. */
+        audioOnly: Boolean = false,
     ): Playback {
+        val copyPicture = compatible && audioOnly
         val info: PlaybackInfo =
             client
                 .post("${s.server}/Items/${item.id}/PlaybackInfo") {
@@ -215,8 +220,17 @@ class Jellyfin(private val client: HttpClient, private val deviceName: String = 
                                 putJsonArray("TranscodingProfiles") {
                                     addJsonObject {
                                         put("Type", "Video"); put("Container", "ts"); put("Protocol", "hls")
-                                        put("VideoCodec", "h264"); put("AudioCodec", "aac")
+                                        put("VideoCodec", if (copyPicture) copyableVideoCodecs(profile) else "h264")
+                                        put("AudioCodec", "aac")
                                         put("Context", "Streaming"); put("MaxAudioChannels", "2")
+                                        // A full conversion of a 4K film is beyond a small server in real time; 1080p
+                                        // is the most such a server can encode and still keep up.
+                                        if (!copyPicture) putJsonArray("Conditions") {
+                                            addJsonObject {
+                                                put("Property", "Width"); put("Condition", "LessThanEqual")
+                                                put("Value", "1920"); put("IsRequired", false)
+                                            }
+                                        }
                                     }
                                 }
                             })
@@ -226,10 +240,16 @@ class Jellyfin(private val client: HttpClient, private val deviceName: String = 
                             // A converted stream carries one audio track; the server must be told which.
                             if (audioIndex != null) put("AudioStreamIndex", audioIndex)
                             put("AutoOpenLiveStream", true)
-                            put("EnableDirectPlay", !compatible)
-                            put("EnableDirectStream", !compatible)
+                            put("EnableDirectPlay", !compatible && !remux)
+                            put("EnableDirectStream", !compatible || copyPicture)
+                            if (compatible) {
+                                // The failing half is converted, the other copied; a picture that failed to decode
+                                // must not come back unchanged.
+                                put("AllowVideoStreamCopy", copyPicture)
+                                put("AllowAudioStreamCopy", false)
+                            }
                             put("EnableTranscoding", true)
-                            put("MaxStreamingBitrate", if (compatible) 20_000_000 else 200_000_000)
+                            put("MaxStreamingBitrate", if (compatible && !copyPicture) 20_000_000 else 200_000_000)
                         }
                     )
                 }
@@ -238,25 +258,35 @@ class Jellyfin(private val client: HttpClient, private val deviceName: String = 
             (if (sourceId == null) info.sources.firstOrNull()
             else info.sources.find { it.id == sourceId })
                 ?: error(
-                    "No playable source was returned. Check the item and your Jellyfin playback permissions."
+                    "Jellyfin sent no playable file. Check that your account may play this title."
                 )
-        val direct = source.directPlay && !compatible
+        // Jellyfin judges direct play by the default audio track alone. When that track is a codec this device
+        // can't decode (DTS on many TVs) but the file has another it can, ask again for that track: the file then
+        // plays as it is, and the Pi doesn't convert the audio for the whole film.
+        // A repackaged stream can only carry what the stream profiles copy: when the default track is not one of
+        // them (DTS), take a track that is (E-AC3) rather than have the server convert the sound for the whole film.
+        if (audioIndex == null && !compatible && !source.directPlay) {
+            val decodable = directPlayAudioTrack(source.streams, source.defaultAudioIndex,
+                if (remux) streamAudioCodecs(profile) else directPlayAudioCodecs(profile))
+            if (decodable != null) return playback(s, item, profile, compatible, source.id, decodable, remux, audioOnly)
+        }
+        val direct = source.directPlay && !compatible && !remux
         val path =
             if (direct) "/Videos/${item.id}/stream?Static=true&MediaSourceId=${source.id}"
             else
                 source.transcodingUrl
                     ?: error(
-                        "This format cannot be played directly on this device. A compatible stream is not available."
+                        "This TV can’t play this file, and Jellyfin offered no compatible stream."
                     )
         val url = jellyfinStreamUrl(s.server, if (direct) s.server + path else path)
         val textStreams = source.streams.filter { it.type == "Subtitle" }
         val subtitles = textStreams.take(64).mapNotNull { it.subtitle(s.server) }.distinctBy { it.index }
         val subtitleNotice = when {
-            textStreams.isEmpty() -> "Jellyfin has no subtitle tracks for this source."
+            textStreams.isEmpty() -> "Jellyfin has no subtitles for this film."
             textStreams.any { it.deliveryMethod == "External" && subtitles.none { subtitle -> subtitle.index == it.index } } ->
-                "Some subtitle tracks cannot be offered by this client. Other tracks and video are still available."
+                "Starfish can’t show some of these subtitle tracks. The others work."
             textStreams.any { it.deliveryMethod == "Encode" } ->
-                "Some subtitles require a server-compatible stream rather than local text rendering."
+                "Some subtitles are images and show only in a compatible stream."
             else -> null
         }
         val playMethod = negotiatedPlayMethod(direct, source, url)
@@ -270,11 +300,15 @@ class Jellyfin(private val client: HttpClient, private val deviceName: String = 
             info.sessionId,
             source.headers + mapOf("Authorization" to jellyfinAuthorization(s.token, s.deviceId, deviceName)) +
                 (if (s.proxyOrigin != null) mapOf("X-Emby-Device-Id" to s.deviceId) else emptyMap()),
-            playMethod?.displayName ?: "Server-compatible stream",
+            playMethod?.displayName ?: "Compatible stream",
             subtitles, source.defaultSubtitleIndex, subtitleNotice, server = s.server, playMethod = playMethod,
             audioChoices = audioChoices,
             audioIndex = (audioIndex ?: source.defaultAudioIndex)?.takeIf { index -> audioChoices.any { it.index == index } },
             compatible = compatible,
+            remux = remux,
+            audioOnly = copyPicture,
+            frameRate = source.streams.firstOrNull { it.type == "Video" }
+                ?.let { it.realFrameRate ?: it.averageFrameRate }?.takeIf { it > 0f && it < 241f } ?: 0f,
         )
     }
 
@@ -308,12 +342,15 @@ class Jellyfin(private val client: HttpClient, private val deviceName: String = 
             header("X-Emby-Device-Id", s.deviceId)
             header("X-Emby-Client", "Starfish")
             header("X-Emby-Device-Name", deviceName)
-            header("X-Emby-Client-Version", "0.1.0")
+            header("X-Emby-Client-Version", StarfishVersion)
         }
     }
 
     private fun authorization(id: String) = jellyfinAuthorization(null, id, deviceName)
 }
+
+/** The version Starfish reports to servers. Keep it equal to versionName in apps/tv/build.gradle.kts. */
+const val StarfishVersion = "0.1.2"
 
 /**
  * Jellyfin's `Authorization: MediaBrowser ...` header. Jellyfin 12 accepts the access token only here
@@ -324,6 +361,37 @@ fun jellyfinAuthorization(token: String?, deviceId: String? = null, deviceName: 
         add("Client=\"Starfish\"")
         deviceName?.let { add("Device=\"$it\"") }
         deviceId?.let { add("DeviceId=\"$it\"") }
-        add("Version=\"0.1.0\"")
+        add("Version=\"$StarfishVersion\"")
         token?.let { add("Token=\"$it\"") }
     }.joinToString(", ", prefix = "MediaBrowser ")
+
+/** Audio codecs the device profile says this device decodes in a file it plays directly. */
+internal fun directPlayAudioCodecs(profile: JsonObject): Set<String> =
+    profile["DirectPlayProfiles"]?.jsonArray.orEmpty().flatMap { entry ->
+        (entry as? JsonObject)?.get("AudioCodec")?.jsonPrimitive?.contentOrNull.orEmpty().split(',')
+    }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+
+/**
+ * An audio track to ask for instead of the default when the default's codec can't be decoded here but another
+ * track's can: the same language first, then the most channels. Null when the default is fine or nothing fits.
+ */
+fun directPlayAudioTrack(streams: List<MediaStream>, defaultIndex: Int?, codecs: Set<String>): Int? {
+    val audio = streams.filter { it.type == "Audio" && it.index >= 0 }
+    val default = audio.find { it.index == defaultIndex } ?: audio.firstOrNull() ?: return null
+    if (default.codec.lowercase() in codecs) return null
+    return audio.filter { it.codec.lowercase() in codecs }
+        .sortedWith(compareByDescending<MediaStream> { it.language == default.language }.thenByDescending { it.channels ?: 0 })
+        .firstOrNull()?.index
+}
+
+/** Audio codecs the device profile lets the server copy into a stream, across its stream profiles. */
+internal fun streamAudioCodecs(profile: JsonObject): Set<String> =
+    profile["TranscodingProfiles"]?.jsonArray.orEmpty().flatMap { entry ->
+        (entry as? JsonObject)?.get("AudioCodec")?.jsonPrimitive?.contentOrNull.orEmpty().split(',')
+    }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+
+/** Video codecs the device profile lets the server copy into a stream (its first transcoding profile's). */
+internal fun copyableVideoCodecs(profile: JsonObject): String =
+    (profile["TranscodingProfiles"] as? kotlinx.serialization.json.JsonArray)?.firstOrNull()
+        ?.let { (it as? JsonObject)?.get("VideoCodec") as? kotlinx.serialization.json.JsonPrimitive }?.content
+        ?.takeIf(String::isNotBlank) ?: "h264"

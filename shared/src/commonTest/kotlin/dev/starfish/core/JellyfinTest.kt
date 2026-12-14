@@ -69,6 +69,32 @@ class JellyfinTest {
     }
 
     @Test
+    fun audioOnlyConversionCopiesThePictureAndFullConversionStaysWithinWhatASmallServerEncodes() = runTest {
+        val profile = StarfishJson.parseToJsonElement("""{"TranscodingProfiles":[{"Type":"Video","VideoCodec":"h264,hevc","AudioCodec":"aac,eac3"}]}""").jsonObject
+        val bodies = mutableListOf<JsonObject>()
+        val client = HttpClient(MockEngine { request ->
+            bodies += StarfishJson.parseToJsonElement((request.body as TextContent).text).jsonObject
+            respond("""{"MediaSources":[{"Id":"selected","SupportsDirectPlay":false,"TranscodingUrl":"/Videos/movie/master.m3u8"}]}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { starfishDefaults() }
+        try {
+            val cheap = Jellyfin(client).playback(session, MediaItem("movie", "Movie"), profile, compatible = true, audioOnly = true)
+            Jellyfin(client).playback(session, MediaItem("movie", "Movie"), profile, compatible = true)
+            assertTrue(cheap.audioOnly)
+            val (keep, full) = bodies
+            fun transcoding(b: JsonObject) = b["DeviceProfile"]!!.jsonObject["TranscodingProfiles"]!!.jsonArray.single().jsonObject
+            assertEquals("h264,hevc", transcoding(keep)["VideoCodec"]!!.jsonPrimitive.content)
+            assertEquals("aac", transcoding(keep)["AudioCodec"]!!.jsonPrimitive.content)
+            assertEquals(true, keep["AllowVideoStreamCopy"]!!.jsonPrimitive.boolean)
+            assertEquals(false, keep["AllowAudioStreamCopy"]!!.jsonPrimitive.boolean)
+            assertEquals(true, keep["EnableDirectStream"]!!.jsonPrimitive.boolean)
+            assertEquals(200_000_000, keep["MaxStreamingBitrate"]!!.jsonPrimitive.int)
+            assertEquals("h264", transcoding(full)["VideoCodec"]!!.jsonPrimitive.content)
+            assertEquals(false, full["AllowVideoStreamCopy"]!!.jsonPrimitive.boolean)
+            assertEquals("1920", transcoding(full)["Conditions"]!!.jsonArray.single().jsonObject["Value"]!!.jsonPrimitive.content)
+        } finally { client.close() }
+    }
+
+    @Test
     fun libraryRequestsOneBoundedPageWithoutPlaybackSources() = runTest {
         val engine = MockEngine { request ->
             assertEquals("40", request.url.parameters["Limit"])

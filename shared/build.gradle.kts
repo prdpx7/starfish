@@ -24,10 +24,14 @@ kotlin {
         androidMain.dependencies {
             api("io.ktor:ktor-client-okhttp:3.1.3")
             api("io.coil-kt:coil-compose:2.7.0")
-            api("androidx.media3:media3-exoplayer:1.8.0")
-            api("androidx.media3:media3-exoplayer-hls:1.8.0")
-            api("androidx.media3:media3-datasource-okhttp:1.8.0")
-            api("androidx.media3:media3-session:1.8.0")
+            api("androidx.media3:media3-exoplayer:1.11.1")
+            api("androidx.media3:media3-exoplayer-hls:1.11.1")
+            api("androidx.media3:media3-datasource-okhttp:1.11.1")
+            api("androidx.media3:media3-session:1.11.1")
+            // Jellyfin's FFmpeg audio decoder (GPL-3.0, the same one the official Jellyfin TV app ships): DTS,
+            // DTS-HD, TrueHD and other formats the TV has no decoder for play on the TV itself, so the server
+            // never converts audio.
+            implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
         }
         androidInstrumentedTest.dependencies {
             implementation("androidx.test:runner:1.6.2")
@@ -41,7 +45,7 @@ kotlin {
 android {
     namespace = "dev.starfish.core"
     testNamespace = "dev.starfish.core.test"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         minSdk = 26
         targetSdk = 35

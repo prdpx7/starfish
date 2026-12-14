@@ -20,6 +20,13 @@ private val videoCodecs = linkedMapOf("video/avc" to "h264", "video/hevc" to "he
 private val audioCodecs = linkedMapOf("audio/mp4a-latm" to "aac", "audio/mpeg" to "mp3", "audio/flac" to "flac",
     "audio/opus" to "opus", "audio/vorbis" to "vorbis", "audio/ac3" to "ac3", "audio/eac3" to "eac3")
 
+/** Formats the FFmpeg extension can decode, as Media3 MIME types, with the codec names Jellyfin reports for them. */
+private val softwareAudioCodecs = linkedMapOf(
+    "audio/vnd.dts" to listOf("dts", "dca"), "audio/vnd.dts.hd" to listOf("dts", "dca"),
+    "audio/true-hd" to listOf("truehd", "mlp"), "audio/flac" to listOf("flac"), "audio/opus" to listOf("opus"),
+    "audio/vorbis" to listOf("vorbis"), "audio/alac" to listOf("alac"), "audio/ac3" to listOf("ac3"),
+    "audio/eac3" to listOf("eac3"), "audio/mpeg" to listOf("mp3"), "audio/mp4a-latm" to listOf("aac"))
+
 fun deviceProfile(name: String = "Starfish Android", context: Context? = null): JsonObject {
     val decoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filterNot { it.isEncoder }
     val video = decoders.flatMap { decoder ->
@@ -40,7 +47,13 @@ fun deviceProfile(name: String = "Starfish Android", context: Context? = null): 
             }.getOrNull()
         }
     }
-    val audio = audioCodecs.filterKeys { mime -> decoders.any { d -> d.supportedTypes.any { it.equals(mime, true) } } }.values.toList()
+    val platformAudio = audioCodecs.filterKeys { mime -> decoders.any { d -> d.supportedTypes.any { it.equals(mime, true) } } }.values
+    // Formats the bundled FFmpeg decoder handles on this device, for any the platform lacks.
+    val softwareAudio = runCatching {
+        if (!androidx.media3.decoder.ffmpeg.FfmpegLibrary.isAvailable()) emptyList()
+        else softwareAudioCodecs.filterKeys(androidx.media3.decoder.ffmpeg.FfmpegLibrary::supportsFormat).values.flatten()
+    }.getOrDefault(emptyList())
+    val audio = (platformAudio + softwareAudio).distinct()
     val hdr = runCatching {
         context?.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
             ?.hdrCapabilities?.supportedHdrTypes?.toSet().orEmpty()
@@ -143,11 +156,20 @@ fun buildDeviceProfile(name: String, decoders: List<VideoDecoderCapability>, aud
             }
         }
         putJsonArray("TranscodingProfiles") {
-            addJsonObject {
-                put("Type", "Video"); put("Container", "ts"); put("Protocol", "hls")
-                // Audio-only incompatibility must not force an otherwise supported HEVC movie through H.264 encoding.
-                put("VideoCodec", if (selected.any { it.mime == "video/hevc" }) "h264,hevc" else "h264")
-                put("AudioCodec", "aac"); put("Context", "Streaming"); put("MaxAudioChannels", "2")
+            // Audio-only incompatibility must not force an otherwise supported HEVC movie through H.264 encoding.
+            val streamVideo = if (selected.any { it.mime == "video/hevc" }) "h264,hevc" else "h264"
+            // AAC first (what a conversion produces); tracks this device decodes are copied untouched, so a
+            // repackaged film keeps its own 5.1 audio instead of a stereo re-encode. MPEG-TS carries the Dolby
+            // formats; fragmented MP4 also carries FLAC, Opus and ALAC. The server ranks the profiles and takes
+            // the one that copies the most, as with the official client. Not DTS: on the Sony a DTS track copied
+            // into fragmented MP4 played in silence (2026-12-14), so a DTS film is repackaged with another track.
+            for ((container, carried) in listOf("ts" to listOf("ac3", "eac3", "mp3"),
+                    "mp4" to listOf("ac3", "eac3", "mp3", "flac", "opus", "alac"))) addJsonObject {
+                val copyable = listOf("aac") + carried.filter { it in audio }
+                put("Type", "Video"); put("Container", container); put("Protocol", "hls")
+                put("VideoCodec", streamVideo)
+                put("AudioCodec", copyable.joinToString(",")); put("Context", "Streaming")
+                put("MaxAudioChannels", if (copyable.size > 1) "6" else "2")
             }
         }
         putJsonArray("SubtitleProfiles") {

@@ -177,6 +177,8 @@ data class MediaStream(
     @SerialName("Width") val width: Int? = null,
     @SerialName("Height") val height: Int? = null,
     @SerialName("VideoRangeType") val videoRangeType: String? = null,
+    @SerialName("RealFrameRate") val realFrameRate: Float? = null,
+    @SerialName("AverageFrameRate") val averageFrameRate: Float? = null,
 )
 
 data class SubtitleTrack(
@@ -212,6 +214,12 @@ data class Playback(
     val audioChoices: List<AudioChoice> = emptyList(),
     val audioIndex: Int? = null,
     val compatible: Boolean = false,
+    /** The server repackages the file (streams copied) because this device's parser refused the original. */
+    val remux: Boolean = false,
+    /** A compatible stream that copies the picture and converts only the audio. */
+    val audioOnly: Boolean = false,
+    /** The film's frame rate as the server measured it; 0 when unknown. Some containers (MKV) declare none. */
+    val frameRate: Float = 0f,
 ) {
     // A negotiation creates a lifetime, even if the server reuses every descriptor field.
     // Do not conflate StateFlow updates or native binding keys. Copies are new lifetimes too.

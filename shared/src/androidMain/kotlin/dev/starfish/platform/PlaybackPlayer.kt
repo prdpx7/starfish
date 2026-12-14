@@ -41,7 +41,15 @@ fun Playback.dataSourceFactory(transport: OkHttpClient): DataSource.Factory =
 /** The caller attaches session/error listeners before preparing or starting playback. */
 fun Playback.createPlayer(context: Context, transport: OkHttpClient): ExoPlayer =
     ExoPlayer.Builder(context)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory(transport)))
+        // As the official Jellyfin TV client does: if the preferred decoder fails to start, try the next one
+        // instead of stopping playback.
+        // The TV's own decoders come first; the bundled FFmpeg audio decoder takes what they cannot play (DTS,
+        // TrueHD), so those films play as they are instead of being converted on the server.
+        .setRenderersFactory(androidx.media3.exoplayer.DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+            .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
+        // MP3, AAC (ADTS) and AMR files without a seek index still seek, by estimating from the bitrate.
+        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory(transport),
+            androidx.media3.extractor.DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)))
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
         .setSeekBackIncrementMs(SEEK_STEP_MS)

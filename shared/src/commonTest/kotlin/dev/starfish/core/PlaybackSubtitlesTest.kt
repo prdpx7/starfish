@@ -44,7 +44,7 @@ class PlaybackSubtitlesTest {
             {"Type":"Subtitle","Index":7,"Codec":"ass","Language":"fra","IsForced":true,"IsHearingImpaired":true,"DeliveryMethod":"External","DeliveryUrl":"/Videos/movie/uhd/Subtitles/7/0/Stream.vtt?api_key=fixture-url-token"}]}]}""", "uhd")
         assertFalse(p.url.contains("ApiKey"))
         assertEquals("play", Url(p.url).parameters["PlaySessionId"])
-        assertEquals("Server-compatible stream", p.method)
+        assertEquals("Compatible stream", p.method)
         assertEquals(7, p.subtitles.single().index)
         assertEquals(7, p.defaultSubtitleIndex)
         assertEquals("text/vtt", p.subtitles.single().mimeType)
@@ -74,7 +74,7 @@ class PlaybackSubtitlesTest {
     @Test fun emptyAndEmbeddedTracksDoNotInventSidecarDownloads() = runTest {
         val empty = playback("""{"MediaSources":[{"Id":"source","SupportsDirectPlay":true}]}""")
         assertTrue(empty.subtitles.isEmpty())
-        assertTrue(empty.subtitleNotice!!.contains("no subtitle tracks"))
+        assertTrue(empty.subtitleNotice!!.contains("no subtitles"))
         val embedded = playback("""{"MediaSources":[{"Id":"source","SupportsDirectPlay":true,"MediaStreams":[
             {"Type":"Subtitle","Index":2,"DeliveryMethod":"Embed","Codec":"subrip"}]}]}""")
         assertTrue(embedded.subtitles.isEmpty())

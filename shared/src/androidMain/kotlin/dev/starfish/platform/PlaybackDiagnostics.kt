@@ -156,6 +156,6 @@ data class PlaybackDiagnosticSnapshot(
         "Seek first-frame: ${lastSeekFrameMs?.let { "$it ms" } ?: "Not observed"} · $observedSeekFrames/$seeks observed",
         "Buffered: $bufferedMs ms · completed media loads: $completedLoadBytes bytes",
         "Audio underruns: $audioUnderruns",
-        "Rebuffering excludes initial load, seeks and pause. Skips are not drops; bytes exclude in-flight loads. Not hardware/HDR certification."
+        "Rebuffering excludes the first load, seeks and pauses. Skipped frames are not dropped frames. Bytes exclude loads still in progress."
     ).joinToString("\n")
 }

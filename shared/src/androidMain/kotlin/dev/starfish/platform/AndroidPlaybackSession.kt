@@ -22,7 +22,14 @@ class AndroidPlaybackSession(
     scope: CoroutineScope,
     onError: (String) -> Unit,
     onSubtitleFallback: () -> Unit,
+    /** The file's container was refused by the parser: ask the server to repackage it, from this position. */
+    private val onContainerRefused: (positionMs: Long) -> Unit = {},
+    /** Only the audio failed to decode: ask for the picture copied and the audio converted, from this position. */
+    private val onAudioRefused: (positionMs: Long) -> Unit = {},
 ) {
+    /** The last failure was the picture's decoder, so only a full conversion can help. */
+    var videoFailed = false
+        private set
     val player = playback.createPlayer(context, transport)
     val diagnostics = PlaybackDiagnostics()
     private var started = false
@@ -52,8 +59,27 @@ class AndroidPlaybackSession(
         }
         override fun onPlayerError(error: PlaybackException) {
             if (recovery.recover(error)) return
+            // Some MKVs carry a zlib-compressed track (often subtitles) that Media3's parser refuses, though
+            // every stream we play is fine. The server can copy the streams into a new container at almost no
+            // cost, so do that once, silently, instead of showing an error or re-encoding the picture.
+            if (playback.playMethod == dev.starfish.core.PlayMethod.DIRECT_PLAY && !playback.remux && error.errorCode in setOf(
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED)) {
+                onContainerRefused(player.currentPosition.coerceAtLeast(playback.item.resumeTicks / 10_000))
+                return
+            }
+            val failed = (error as? androidx.media3.exoplayer.ExoPlaybackException)
+                ?.takeIf { it.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER }
+                ?.let { player.getRendererType(it.rendererIndex) }
+            videoFailed = failed == androidx.media3.common.C.TRACK_TYPE_VIDEO
+            // The picture decodes but the sound does not: the server converts the audio alone, a small job even
+            // for a Pi, and the picture stays as it is. Once, silently, as the official client steps down.
+            if (!playback.compatible && (failed == androidx.media3.common.C.TRACK_TYPE_AUDIO ||
+                    error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED)) {
+                onAudioRefused(player.currentPosition.coerceAtLeast(playback.item.resumeTicks / 10_000))
+                return
+            }
             if (started && !stopped) progress(true)
-            onError("Playback stopped (${error.errorCodeName}). Try again or choose a compatible stream. Your position is preserved.")
+            onError("Playback stopped. Try again, or try a compatible stream. Starfish keeps your place.")
         }
     }
     private val heartbeat = scope.launch {

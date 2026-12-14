@@ -60,6 +60,20 @@ open class AndroidClientApplication : Application(), ImageLoaderFactory {
     val backends get() = runtime.backends
     val tracking get() = runtime.tracking
 
+    override fun onCreate() {
+        super.onCreate()
+        // Two one-time costs the first screen's pictures would otherwise wait on, paid while the activity starts:
+        // opening the artwork cache (its index is read under a lock every first lookup waits for) and the
+        // graphics context that uploads decoded pictures to the GPU.
+        Thread({
+            runCatching { coil.Coil.imageLoader(this).diskCache?.get("warm-up")?.close() }
+            if (android.os.Build.VERSION.SDK_INT >= 26) runCatching {
+                android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+                    .copy(android.graphics.Bitmap.Config.HARDWARE, false)?.recycle()
+            }
+        }, "starfish-warm-up").start()
+    }
+
     override fun newImageLoader() = ImageLoader.Builder(this)
         .okHttpClient(transport)
         .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.15).build() }
