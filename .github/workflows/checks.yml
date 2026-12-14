@@ -17,6 +17,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Shared logic, TV and phone apps
         run: ./gradlew :shared:jvmTest :apps:tv:testDebugUnitTest :apps:tv:assembleDebug :apps:tv:lintDebug :apps:android:testDebugUnitTest :apps:android:assembleDebug
+      # The TV downloads its own APK; keep it small. The release build is minified and signed with the
+      # runner's debug key (no release key in CI). Raise the limit only with a reason in the commit.
+      - name: TV release APK size budget
+        run: |
+          ./gradlew :apps:tv:assembleRelease
+          size=$(stat -c %s apps/tv/build/outputs/apk/release/tv-armeabi-v7a-release.apk)
+          echo "armeabi-v7a release APK: $size bytes (budget 4500000)"
+          test "$size" -le 4500000
       - uses: actions/upload-artifact@v4
         if: always()
         with:

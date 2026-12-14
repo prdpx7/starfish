@@ -68,6 +68,16 @@ The TV app follows an Apple TV–like design language. The building blocks are i
 - Add tests for behaviour you change: API contracts in `shared/src/commonTest`, screen behaviour in `apps/tv/src/test`.
 - Measure before calling something fast. Playback, HDR and audio must be checked on a real TV, not only on the emulator.
 
+## Performance budgets
+
+TVs have slow CPUs and GPUs, so the app does no work it doesn't need. CI enforces these:
+
+- **Nothing composes at rest, and a focus move composes once.** `FrameBudgetTest` counts every composable run frame by frame. Animate in the draw layer (`graphicsLayer { }` lambdas, `rememberLift` and `Modifier.lifted` in `Design.kt`), never by reading an animated value during composition. Use `Modifier.pressable` for new focusable controls; TV Material's surfaces recompose on every frame of their focus animation.
+- **The player draws nothing over the film while its controls are hidden.**
+- **The armeabi-v7a release APK stays under 4.5 MB.**
+
+After a big change to what runs at startup or during playback, re-record the baseline profile on the Android TV emulator with `scripts/baseline-profile/record.sh`. Media3, Ktor, OkHttp and kotlinx.serialization ship no profile of their own, so without it the TV interprets them while the JIT warms up.
+
 ## Security and privacy
 
 - Never commit credentials, server addresses from your own network, keystores, logs or `.env` files. The Gitleaks hook blocks most mistakes; don't bypass it.

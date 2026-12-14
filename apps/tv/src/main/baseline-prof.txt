@@ -1,0 +1,7 @@
+# Starfish baseline profile: compile all of the app's own code ahead of time, so the first focus moves,
+# scrolls and screen changes run optimised instead of interpreted while the runtime warms up.
+# Compose and AndroidX ship their own profiles, merged by the build. Media3, Ktor, OkHttp and
+# kotlinx.serialization ship none; baselineProfiles/recorded.txt covers what the app really runs of them.
+# Installed on sideloaded APKs by androidx.profileinstaller.
+HSPLdev/starfish/**->**(**)**
+Ldev/starfish/**;
