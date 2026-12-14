@@ -216,13 +216,25 @@ class TvScreensTest {
     }
 
     @Test
+    fun theFirstLoadShowsTheSplashNotAnEmptyLibrary() {
+        val state = LibraryState(booting = false, loading = true,
+            session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device"))
+        render { StarfishContent(state, model) }
+        compose.onNodeWithText("starfish").assertIsDisplayed()
+        compose.onNodeWithText("Your library is empty").assertDoesNotExist()
+        compose.onNodeWithText("Loading your library…").assertDoesNotExist()
+        compose.onNodeWithText("Home").assertDoesNotExist()
+        capture("home-first-load-splash-tv")
+    }
+
+    @Test
     fun offlineWithSavedRowsKeepsBrowsingAndShowsTheOriginalObservationTime() {
         val state = LibraryState(booting = false,
             session = Session("https://media.invalid", "fixture", "viewer", "Viewer", "device"),
             items = listOf(MediaItem("movie", "Saved fixture movie")), cached = true, cachedAt = 1_700_000_000_000,
             error = "Couldn’t reach your library. Check your server connection, then try again.")
         render { StarfishContent(state, model) }
-        compose.onNodeWithText("Saved library · checked ${metadataTime(1_700_000_000_000)}").assertIsDisplayed()
+        compose.onNodeWithText("Saved library, checked ${metadataTime(1_700_000_000_000)}").assertIsDisplayed()
         compose.onNodeWithText("Your library is empty").assertDoesNotExist()
         compose.onAllNodesWithText("Saved fixture movie")[0].assertIsDisplayed()
         capture("home-offline-saved-tv")
@@ -550,7 +562,7 @@ class TvScreensTest {
     fun completedSeerrRequestConfirmsOnlyTheRequestUntilJellyfinIsVerified() {
         val request = RequestStatus(33, 123, "movie", "Fixture documentary", stage = "available_unconfirmed",
             steps = listOf(JourneyStep("request", "done", "Seerr approved and saved this request")),
-            evidence = listOf("Seerr marks this request complete. A playable source must still be confirmed under your Jellyfin profile."))
+            evidence = listOf("Seerr marks this request complete. Play appears when Jellyfin has it in your library."))
         render { RequestJourney(LibraryState(booting = false, request = request), model) }
         compose.onNodeWithText("Available on your server").assertIsDisplayed()
         compose.onNodeWithText("Requested").assertIsDisplayed()
@@ -671,7 +683,7 @@ class TvScreensTest {
         val request = RequestStatus(21, 84092, "movie", "Ramayana", stage = "ready", jellyfinItemId = "item", jellyfinSourceId = "source",
             steps = listOf(JourneyStep("request", "done", "Seerr approved and saved this request"),
                 JourneyStep("manager", "not_configured", "Connect Radarr in Settings for detailed tracking."),
-                JourneyStep("search", "waiting", "Release selection not yet observed")),
+                JourneyStep("search", "waiting", "No release chosen yet")),
             history = listOf(RequestEvent("requested", "2026-11-16T14:57:38Z")))
         render { RequestJourney(LibraryState(booting = false, request = request), model) }
         compose.onNodeWithText("Setup and connection help").assertDoesNotExist()
@@ -709,6 +721,39 @@ class TvScreensTest {
         compose.onNodeWithText("Welcome back, viewer").assertIsDisplayed()
         compose.onNodeWithText("Jellyfin at 192.168.1.20").assertIsDisplayed()
         compose.onNodeWithText("Password").assertIsFocused()
+    }
+
+    @Test
+    fun aRequestPageLeadsOnToMoreLikeIt() {
+        render { CatalogDetail(LibraryState(booting = false,
+            catalogTitle = CatalogTitle(123, "The Last Orbit", "movie", availability = "missing"),
+            catalogRelated = listOf(CatalogTitle(456, "Second Orbit", "movie", year = "2024", rating = 7.84))), model) }
+        compose.onNodeWithText("More like this").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Second Orbit").onFirst().assertExists()
+        compose.onNodeWithContentDescription("Rated 7.8 out of 10").assertExists()
+        capture("catalog-more-like-this-tv")
+    }
+
+    @Test
+    fun backWalksBackThroughRequestPagesOpenedFromEachOther() {
+        val first = CatalogTitle(1, "First", "movie")
+        val second = CatalogTitle(2, "Second", "movie")
+        val third = CatalogTitle(3, "Third", "movie")
+        model.selectCatalog(first)
+        model.openRelatedCatalog(second)
+        model.openRelatedCatalog(third)
+        Assert.assertEquals(3, model.state.value.catalogTitle?.id)
+        Assert.assertEquals(listOf(1, 2), model.state.value.catalogTrail.map { it.id })
+        model.closeCatalog()
+        Assert.assertEquals(2, model.state.value.catalogTitle?.id)
+        model.closeCatalog()
+        Assert.assertEquals(1, model.state.value.catalogTitle?.id)
+        model.closeCatalog()
+        Assert.assertNull(model.state.value.catalogTitle)
+        // Opening from outside the catalog starts a fresh trail.
+        model.openRelatedCatalog(second)
+        model.selectCatalog(first)
+        Assert.assertTrue(model.state.value.catalogTrail.isEmpty())
     }
 
     @Test

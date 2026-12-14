@@ -124,8 +124,12 @@ internal fun DetailScreen(state: LibraryState, model: LibraryModel) {
                                     enabled = !state.busy, icon = R.drawable.ic_restart)
                             if (item.type == "Episode" && item.seriesId != null)
                                 BrowseButton("Browse series", { model.browseSeries(item) }, enabled = !state.busy)
-                            // Only offered when the synopsis is actually cut short.
-                            if (truncated || expanded) BrowseButton(if (expanded) "Less" else "Read more", { expanded = !expanded }, navigation = true)
+                            // Only offered when the synopsis is actually cut short. Once opened it stays open, and the
+                            // button gives way: focus goes back to the main action instead of a "Less" nobody needs.
+                            if (truncated && !expanded) BrowseButton("Read more", {
+                                runCatching { if (available) playFocus.requestFocus() else backFocus.requestFocus() }
+                                expanded = true
+                            }, navigation = true)
                         }
                     }
                 }
@@ -136,7 +140,6 @@ internal fun DetailScreen(state: LibraryState, model: LibraryModel) {
                         BrowseButton("Retry details", { model.select(item); playFocus.requestFocus() })
                     }
                 }
-                if (state.detailLoading) item { Text("Refreshing title details…", fontSize = 14.sp, color = StarfishColors.Secondary) }
                 val related = state.related?.takeIf { it.itemId == item.id }
                 if (!related?.library.isNullOrEmpty()) item(key = "similar") {
                     val targets = remember(item.id) { mutableMapOf<String, FocusRequester>() }
@@ -164,13 +167,14 @@ internal fun credits(item: MediaItem): List<Pair<String, String>> = listOfNotNul
 internal fun fileSummary(item: MediaItem): String? = fileFacts(item).filter { it.first != "Chapters" }
     .joinToString("  ·  ") { (label, value) -> if (label == "Picture") value else "$label $value" }.ifBlank { null }
 
-/** Related titles you don't have yet, from Seerr; choosing one opens its request page. */
+/** Related titles from Seerr; choosing one opens its request page. */
 @Composable
-private fun RequestableRow(titles: List<CatalogTitle>, compact: Boolean, onOpen: (CatalogTitle) -> Unit) {
+internal fun RequestableRow(titles: List<CatalogTitle>, compact: Boolean, heading: String = "More to request",
+    onOpen: (CatalogTitle) -> Unit) {
     val row = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionTitle("More to request")
+        SectionTitle(heading)
         androidx.compose.foundation.lazy.LazyRow(Modifier.bleed(RowBleed), state = row,
             horizontalArrangement = Arrangement.spacedBy(22.dp), contentPadding = PaddingValues(horizontal = RowBleed, vertical = 20.dp)) {
             itemsIndexed(titles, key = { _, it -> "${it.type}:${it.id}" }) { index, title ->

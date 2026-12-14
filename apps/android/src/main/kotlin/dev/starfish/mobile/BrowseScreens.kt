@@ -69,7 +69,7 @@ internal fun Home(state: LibraryState, model: LibraryModel, onDiscover: () -> Un
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(if (state.error == null) "Your library is quiet." else "Your library is unavailable.", fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text(if (state.error == null) "Find something you'd love to watch in Discover." else "Reconnect to refresh your titles. No sample titles are substituted.", color = Secondary)
-                Button(onClick = onDiscover) { Text("Explore Discover") }
+                Button(onClick = onDiscover) { Text("Go to Search") }
             }
         }
         if (state.items.size < minOf(state.total, 200)) item {
@@ -126,7 +126,7 @@ internal fun SavedLibrary(state: LibraryState, model: LibraryModel, onDiscover: 
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Your next watch starts here.", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                 Text("Save a title from its details. It will be waiting here when you’re ready.", color = Secondary)
-                Button(onClick = onDiscover) { Text("Explore Discover") }
+                Button(onClick = onDiscover) { Text("Go to Search") }
             }
         }
         items(state.favorites.chunked(2), key = { row -> row.first().id }) { row ->

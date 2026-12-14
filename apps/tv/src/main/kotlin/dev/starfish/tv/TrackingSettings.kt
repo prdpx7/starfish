@@ -9,7 +9,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,7 +61,7 @@ internal fun TrackingSettings(state: LibraryState, model: LibraryModel) {
                 row("radarr", "Radarr", session.radarr != null)
             }
             Note("Radarr shows download progress and stuck reasons, and lets you choose a release yourself. Requests still follow Seerr’s approval rules. Keys stay encrypted on this TV.")
-            GroupTitle("Wider search · optional")
+            GroupTitle("Wider search, optional")
             Group {
                 row("prowlarr", "Prowlarr", session.prowlarr != null)
                 row("qbit", "qBittorrent", session.downloader != null)
@@ -83,7 +83,7 @@ internal fun TrackingSettings(state: LibraryState, model: LibraryModel) {
             // Down from the last field must reach Save; geometrically the narrower Cancel is often closer.
             Input(credential, { credential = it }, if (service == "qbit") "qBittorrent password" else "$name API key",
                 Modifier.fillMaxWidth().focusProperties { down = saveFocus }, password = true)
-            Text("Use HTTPS outside your trusted home network. HTTP sends credentials unencrypted.", color = StarfishColors.Tertiary, fontSize = 13.sp)
+            Text("Use HTTPS outside your home network. HTTP sends passwords unencrypted.", color = StarfishColors.Tertiary, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 BrowseButton(if (state.busy) "Checking connection…" else "Verify and save $name",
                     { model.configureTracking(service, server, credential, username) }, Modifier.focusRequester(saveFocus),
@@ -97,27 +97,29 @@ internal fun TrackingSettings(state: LibraryState, model: LibraryModel) {
     }
 }
 
+/**
+ * Setup help belongs on a phone, not a TV: a QR code opens the guide, where one Docker command installs and
+ * connects every service. Most TVs have no browser, so there are no links to press here.
+ */
 @Composable
 private fun SetupHelp(state: LibraryState) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var fallback by remember { mutableStateOf<String?>(null) }
-    val uri = LocalUriHandler.current
-    BrowseButton(if (expanded) "Hide setup guidance" else "Missing a service? Setup guidance", { expanded = !expanded }, navigation = true)
+    val panel = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(expanded) { if (expanded) { withFrameNanos {}; panel.bringIntoView() } }
+    BrowseButton(if (expanded) "Hide setup guide" else "Missing a service? Setup guide", { expanded = !expanded }, navigation = true)
     if (!expanded) return
-    val connected = state.session?.seerrConnected == true
-    Text(if (connected)
-        "Jellyfin and Seerr are configured. Seerr can request media through its own backend connections. A missing tracking connection in Starfish does not mean that service is not installed."
-        else "Jellyfin browsing and playback work without Seerr. Add Seerr for discovery and requests, then configure its library manager and downloader.",
-        color = StarfishColors.Secondary, fontSize = 15.sp, lineHeight = 21.sp)
-    Text("Movies need Radarr; shows need Sonarr; both need a downloader. Prowlarr supplies indexers. Subtitle tracks are selected in playback. Detailed TV tracking and subtitle acquisition are still being added to this alpha.", color = StarfishColors.Secondary, fontSize = 15.sp, lineHeight = 21.sp)
-    Text("Not configured, unreachable and permission denied are different states. Check an existing service before installing another copy. Starfish does not require its own backend.", color = StarfishColors.Secondary, fontSize = 15.sp, lineHeight = 21.sp)
-    for ((name, link) in listOf(
-        "Seerr" to "https://github.com/seerr-team/seerr",
-        "Radarr" to "https://github.com/Radarr/Radarr",
-        "Sonarr" to "https://github.com/Sonarr/Sonarr",
-        "Prowlarr" to "https://github.com/Prowlarr/Prowlarr",
-        "qBittorrent" to "https://github.com/qbittorrent/qBittorrent",
-        "Subtitle providers" to "https://jellyfin.org/docs/general/server/plugins/",
-    )) BrowseButton("$name setup", { runCatching { uri.openUri(link) }.onFailure { fallback = link } })
-    fallback?.let { Text("Open on your phone or computer: $it", fontSize = 17.sp) }
+    Row(Modifier.bringIntoViewRequester(panel).clip(RoundedCornerShape(18.dp)).background(StarfishColors.Glass).padding(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        QrCode(SetupGuideUrl, "QR code for the Starfish setup guide")
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Scan with your phone", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text("The guide sets up Jellyfin, Seerr, Radarr, Sonarr, Prowlarr and qBittorrent with one Docker command, already connected to each other.",
+                color = StarfishColors.Secondary, fontSize = 15.sp, lineHeight = 21.sp)
+            Text(if (state.session?.seerrConnected == true)
+                    "Seerr already uses its own connections for requests. Connect Radarr here only to see download details on the TV."
+                else "Jellyfin works on its own. Add Seerr to search for and request new titles.",
+                color = StarfishColors.Secondary, fontSize = 15.sp, lineHeight = 21.sp)
+            Text(SetupGuideUrl.removePrefix("https://").substringBefore('#'), color = StarfishColors.Tertiary, fontSize = 14.sp)
+        }
+    }
 }

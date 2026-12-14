@@ -1,12 +1,8 @@
 package dev.starfish.tv
 
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.darkColorScheme
 
 internal object StarfishColors {
@@ -45,15 +41,9 @@ internal fun StarfishTheme(content: @Composable () -> Unit) {
                 onPrimary = StarfishColors.PrimaryText,
             )
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            colors =
-                SurfaceDefaults.colors(
-                    containerColor = StarfishColors.Canvas,
-                    contentColor = StarfishColors.Ink,
-                ),
-        ) {
-            content()
-        }
+        // Text colour only. The app's root paints the canvas once; a theme surface under it would be a second
+        // full-screen fill on every frame.
+        androidx.compose.runtime.CompositionLocalProvider(androidx.tv.material3.LocalContentColor provides StarfishColors.Ink,
+            content = content)
     }
 }

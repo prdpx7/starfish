@@ -70,11 +70,11 @@ fun PlaybackEndPanel(
                 )
             if (countdown != null) Text("Playing in $countdown seconds", fontSize = 20.sp)
             else if (!continuation.canAutoplay)
-                Text("Next season · select Play to continue.", color = secondary, fontSize = 18.sp)
+                Text("Next season. Select Play to continue.", color = secondary, fontSize = 18.sp)
         } else if (isEpisode) {
             Text(
                 if (next?.loading == true) "Checking the next episode…"
-                else "No following episode confirmed",
+                else "No next episode found",
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
             )

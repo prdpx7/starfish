@@ -1,6 +1,19 @@
 package dev.starfish.tv
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import kotlinx.coroutines.launch
@@ -30,7 +43,6 @@ import dev.starfish.core.MediaItem
  * Focus language: nothing is outlined. A focused control turns solid white with dark text,
  * lifts slightly and casts a soft shadow; everything else stays translucent so artwork shows.
  */
-private val FocusShadow = Glow(elevationColor = Color.Black.copy(alpha = .55f), elevation = 14.dp)
 
 /** Pill button. Navigation tabs are transparent until selected; other secondary actions are glass. */
 @Composable
@@ -38,40 +50,45 @@ internal fun BrowseButton(label: String, onClick: () -> Unit, modifier: Modifier
     enabled: Boolean = true, primary: Boolean = false, selected: Boolean = false, navigation: Boolean = false,
     icon: Int? = null, detail: String? = null, progress: Float? = null, tint: Color? = null, wide: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
-    val rest = when {
+    val press = remember { Press() }
+    val lift = rememberLift(focused)
+    val fill = when {
+        !enabled -> Color(0x14FFFFFF)
+        focused -> StarfishColors.Focus
         primary -> StarfishColors.PrimaryFill
         selected -> StarfishColors.GlassStrong
         navigation -> Color.Transparent
         else -> StarfishColors.Glass
     }
-    val restText = when {
-        primary -> StarfishColors.PrimaryText
+    val ink = when {
+        !enabled -> StarfishColors.Ink.copy(alpha = .4f)
+        focused || primary -> StarfishColors.PrimaryText
         navigation && !selected -> StarfishColors.Secondary
         else -> tint ?: StarfishColors.Ink
     }
-    Button(onClick, modifier = modifier.onFocusChanged { focused = it.isFocused }, enabled = enabled,
-        shape = ButtonDefaults.shape(shape = RoundedCornerShape(50)),
-        scale = ButtonDefaults.scale(focusedScale = if (navigation) 1.04f else 1.06f),
-        glow = ButtonDefaults.glow(focusedGlow = FocusShadow),
-        contentPadding = PaddingValues(start = if (icon != null) 18.dp else if (navigation) 16.dp else 22.dp,
-            end = if (navigation) 16.dp else 22.dp, top = 10.dp, bottom = 10.dp),
-        colors = ButtonDefaults.colors(containerColor = rest, contentColor = restText,
-            focusedContainerColor = StarfishColors.Focus, focusedContentColor = StarfishColors.PrimaryText,
-            pressedContainerColor = StarfishColors.Focus, pressedContentColor = StarfishColors.PrimaryText,
-            disabledContainerColor = Color(0x14FFFFFF), disabledContentColor = StarfishColors.Ink.copy(alpha = .4f))) {
-        val dark = focused || primary
-        if (icon != null) Icon(painterResource(icon), null, modifier = Modifier.size(20.dp).padding(end = 0.dp))
-        if (icon != null) Spacer(Modifier.width(8.dp))
-        Column(if (wide) Modifier.weight(1f) else Modifier, verticalArrangement = Arrangement.spacedBy(5.dp),
-            horizontalAlignment = if (wide) Alignment.CenterHorizontally else Alignment.Start) {
-            Text(label, fontSize = 16.sp, lineHeight = 22.sp, maxLines = 1,
-                fontWeight = if (primary || selected || focused) FontWeight.SemiBold else FontWeight.Medium)
-            if (progress != null) ProgressBar(progress, Modifier.width(96.dp),
-                track = if (dark) Color(0x26000000) else StarfishColors.Glass, fill = if (dark) StarfishColors.PrimaryText else StarfishColors.Ink)
+    CompositionLocalProvider(LocalContentColor provides ink, LocalTextStyle provides MaterialTheme.typography.labelLarge) {
+        Row(modifier.onFocusChanged { focused = it.isFocused }
+            .pressable(press, enabled, onClick)
+            .lifted(lift, if (navigation) 1.04f else 1.06f, PillShape)
+            .background(fill)
+            .defaultMinSize(minWidth = 58.dp, minHeight = 40.dp)
+            .padding(start = if (icon != null) 18.dp else if (navigation) 16.dp else 22.dp,
+                end = if (navigation) 16.dp else 22.dp, top = 10.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            val dark = focused || primary
+            if (icon != null) Icon(painterResource(icon), null, modifier = Modifier.size(20.dp))
+            if (icon != null) Spacer(Modifier.width(8.dp))
+            Column(if (wide) Modifier.weight(1f) else Modifier, verticalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalAlignment = if (wide) Alignment.CenterHorizontally else Alignment.Start) {
+                Text(label, fontSize = 16.sp, lineHeight = 22.sp, maxLines = 1,
+                    fontWeight = if (primary || selected || focused) FontWeight.SemiBold else FontWeight.Medium)
+                if (progress != null) ProgressBar(progress, Modifier.width(96.dp),
+                    track = if (dark) Color(0x26000000) else StarfishColors.Glass, fill = if (dark) StarfishColors.PrimaryText else StarfishColors.Ink)
+            }
+            if (detail != null) Text(detail, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1,
+                color = if (dark) StarfishColors.PrimaryText.copy(alpha = .62f) else StarfishColors.Secondary,
+                modifier = Modifier.padding(start = 12.dp))
         }
-        if (detail != null) Text(detail, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1,
-            color = if (dark) StarfishColors.PrimaryText.copy(alpha = .62f) else StarfishColors.Secondary,
-            modifier = Modifier.padding(start = 12.dp))
     }
 }
 
@@ -79,15 +96,78 @@ internal fun BrowseButton(label: String, onClick: () -> Unit, modifier: Modifier
 @Composable
 internal fun RoundButton(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     selected: Boolean = false) {
-    IconButton(onClick, modifier = modifier.size(52.dp).semantics { contentDescription = label }, enabled = enabled,
-        scale = IconButtonDefaults.scale(focusedScale = 1.1f),
-        glow = IconButtonDefaults.glow(focusedGlow = FocusShadow),
-        colors = IconButtonDefaults.colors(containerColor = if (selected) StarfishColors.GlassStrong else StarfishColors.Glass, contentColor = StarfishColors.Ink,
-            focusedContainerColor = StarfishColors.Focus, focusedContentColor = StarfishColors.PrimaryText,
-            disabledContainerColor = Color(0x14FFFFFF), disabledContentColor = StarfishColors.Ink.copy(alpha = .4f))) {
-        Icon(painterResource(icon), null, modifier = Modifier.size(24.dp))
+    var focused by remember { mutableStateOf(false) }
+    val press = remember { Press() }
+    val lift = rememberLift(focused)
+    Box(modifier.size(52.dp).onFocusChanged { focused = it.isFocused }
+        .pressable(press, enabled, onClick)
+        .semantics { contentDescription = label }
+        .lifted(lift, 1.1f, CircleShape)
+        .background(when {
+            !enabled -> Color(0x14FFFFFF)
+            focused -> StarfishColors.Focus
+            selected -> StarfishColors.GlassStrong
+            else -> StarfishColors.Glass
+        }), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), null, modifier = Modifier.size(24.dp), tint = when {
+            !enabled -> StarfishColors.Ink.copy(alpha = .4f)
+            focused -> StarfishColors.PrimaryText
+            else -> StarfishColors.Ink
+        })
     }
 }
+
+/*
+ * Focus motion for every control: one value per control, read only in its draw layer. A focus move redraws the
+ * two controls involved and recomposes nothing frame by frame (the TV library's surfaces re-ran their whole body
+ * on each frame of the animation).
+ */
+private val PillShape = RoundedCornerShape(50)
+private val LiftMotion = androidx.compose.animation.core.tween<Float>(150, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+
+@Composable
+internal fun rememberLift(focused: Boolean): Animatable<Float, AnimationVector1D> {
+    val lift = remember { Animatable(0f) }
+    LaunchedEffect(focused) { lift.animateTo(if (focused) 1f else 0f, LiftMotion) }
+    return lift
+}
+
+/**
+ * Grows by [scale] and casts a soft shadow as [lift] goes to 1. Clips to [shape]. Place it after [pressable]:
+ * focus scrolling then aims at the control's resting bounds and does not chase the growth frame by frame.
+ */
+internal fun Modifier.lifted(lift: Animatable<Float, AnimationVector1D>, scale: Float, shape: Shape, elevation: Dp = 14.dp) =
+    graphicsLayer {
+        val t = lift.value
+        val s = 1f + (scale - 1f) * t
+        scaleX = s; scaleY = s
+        shadowElevation = elevation.toPx() * t
+        this.shape = shape; clip = true
+    }
+
+/** Remembers a select key going down here, so a press that began on another screen never selects this one. */
+internal class Press { var down = false }
+
+/**
+ * Focusable and selected with the remote's centre or Enter key, on key up, as TV controls are. It stays focusable
+ * while disabled, so focus does not jump away when an action starts and its button shows progress.
+ */
+internal fun Modifier.pressable(press: Press, enabled: Boolean, onClick: () -> Unit) = this
+    // One node for assistive tech and tests: the label and the action read as a single button.
+    .semantics(mergeDescendants = true) {
+        role = Role.Button
+        if (!enabled) disabled()
+        onClick { if (enabled) onClick(); enabled }
+    }
+    .onKeyEvent { event ->
+        if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) return@onKeyEvent false
+        when (event.type) {
+            KeyEventType.KeyDown -> press.down = true
+            KeyEventType.KeyUp -> { if (press.down && enabled) onClick(); press.down = false }
+        }
+        true
+    }
+    .focusable()
 
 /**
  * Artwork card that lifts on focus. On Home the artwork stands alone and the spotlight above names it; where a
@@ -102,25 +182,29 @@ internal fun PosterCard(onClick: () -> Unit, label: String, modifier: Modifier =
     var focused by remember { mutableStateOf(false) }
     val whole = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
-    val drop by androidx.compose.animation.core.animateDpAsState(if (focused) 14.dp else 0.dp, label = "caption")
+    // One value drives the lift, shadow and caption step (see rememberLift).
+    val press = remember { Press() }
+    val lift = rememberLift(focused)
     Column(modifier.bringIntoViewRequester(whole), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // The caption sits outside the lifting card, so the card itself carries the title for accessibility.
-        Card(onClick = onClick, modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }.onFocusChanged {
+        Box(Modifier.fillMaxWidth()
+            .onFocusChanged {
                 focused = it.isFocused
                 // Focus scrolling only reveals the artwork; keep its caption on screen too.
                 if (it.isFocused && caption != null) scope.launch { whole.bringIntoView() }
-            },
-            shape = CardDefaults.shape(RoundedCornerShape(12.dp)),
+            }
+            .pressable(press, true, onClick)
+            .semantics { contentDescription = label }
             // Large enough to read across a room on a TV remote; rows leave space for it (see BrowseRow).
-            scale = CardDefaults.scale(focusedScale = FocusedScale),
-            glow = CardDefaults.glow(focusedGlow = FocusShadow),
-            border = CardDefaults.border(focusedBorder = Border.None),
-            colors = CardDefaults.colors(containerColor = StarfishColors.Surface, focusedContainerColor = StarfishColors.Surface)) {
-            Box(Modifier.fillMaxWidth(), content = image)
+            .lifted(lift, FocusedScale, CardShape)
+            .background(StarfishColors.Surface), content = image)
+        if (caption != null) Column(Modifier.padding(horizontal = 2.dp).graphicsLayer { translationY = 14.dp.toPx() * lift.value }) {
+            caption(focused)
         }
-        if (caption != null) Column(Modifier.padding(horizontal = 2.dp).graphicsLayer { translationY = drop.toPx() }) { caption(focused) }
     }
 }
+
+private val CardShape = RoundedCornerShape(12.dp)
 
 @Composable
 internal fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, track: Color = StarfishColors.Glass,
@@ -189,3 +273,24 @@ internal fun MediaItem.runtimeLabel(): String? = runtimeTicks?.let {
     val minutes = (it / 600_000_000).toInt()
     if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
 }
+
+/** "7.8" for a 0 to 10 score, or null when there is none. One decimal, the same everywhere. */
+internal fun ratingLabel(score: Double?): String? =
+    score?.takeIf { it > 0 && it <= 10 }?.let { String.format(java.util.Locale.ROOT, "%.1f", it) }
+
+/**
+ * A title's score in the poster's corner, small enough to leave the artwork alone. The score comes from the
+ * catalog (TMDB through Jellyfin or Seerr), so it is a plain star, not a claim about any one site.
+ */
+@Composable
+internal fun RatingPill(score: Double?, modifier: Modifier = Modifier) {
+    val label = ratingLabel(score) ?: return
+    // Top left: most posters print their title along the bottom, and a badge there would cover it.
+    Text("★ $label", modifier = modifier.clip(RoundedCornerShape(7.dp)).background(Color(0xB3141418))
+        .padding(horizontal = 6.dp, vertical = 2.dp).semantics { contentDescription = "Rated $label out of 10" },
+        color = StarfishColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+}
+
+/** A named focus target, kept in the screen's map: created once, the first time it is asked for, not per composition. */
+internal fun MutableMap<String, androidx.compose.ui.focus.FocusRequester>.target(key: String) =
+    getOrPut(key) { androidx.compose.ui.focus.FocusRequester() }

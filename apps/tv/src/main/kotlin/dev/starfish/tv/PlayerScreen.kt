@@ -40,7 +40,9 @@ fun PlayerScreen(state: LibraryState, model: CoreLibraryModel) {
     val binding = remember(playback) {
         AndroidPlaybackSession(context, playback, model,
             (context.applicationContext as StarfishApplication).transport, scope,
-            onError = { error = it }, onSubtitleFallback = { subtitlesFailed = true })
+            onError = { error = it }, onSubtitleFallback = { subtitlesFailed = true },
+            onContainerRefused = { position -> model.retryPlayback(position, compatible = false, remux = true) },
+            onAudioRefused = { position -> model.retryPlayback(position, compatible = true, audioOnly = true) })
     }
     val player = binding.player
     var chapters by remember(playback) { mutableStateOf(playback.item.chapters) }
@@ -102,7 +104,7 @@ fun PlayerScreen(state: LibraryState, model: CoreLibraryModel) {
                 player = player,
                 title = playback.item.playbackTitle,
                 method = playback.method,
-                notice = if (subtitlesFailed) "Subtitles could not be loaded. Video continues without them. Reopen playback to retry subtitles."
+                notice = if (subtitlesFailed) "Subtitles didn’t load. The film keeps playing. Open it again to retry them."
                     else playback.subtitleNotice,
                 onClose = close,
                 chapters = chapters,
@@ -110,6 +112,7 @@ fun PlayerScreen(state: LibraryState, model: CoreLibraryModel) {
                 audioChoices = playback.audioChoices,
                 audioIndex = playback.audioIndex,
                 onAudio = { model.switchAudio(it, player.currentPosition.coerceAtLeast(0)) },
+                frameRate = playback.frameRate,
             )
         }
         if (state.playbackEnded)
@@ -157,7 +160,10 @@ fun PlayerScreen(state: LibraryState, model: CoreLibraryModel) {
                         player.play()
                     }, Modifier.focusRequester(retryFocus), primary = true)
                     BrowseButton("Try compatible stream", {
-                        model.retryPlayback(player.currentPosition.coerceAtLeast(0), compatible = true)
+                        // Cheapest step that can still help: keep the picture unless it is what failed, or
+                        // keeping it already failed.
+                        model.retryPlayback(player.currentPosition.coerceAtLeast(0), compatible = true,
+                            audioOnly = !binding.videoFailed && !playback.audioOnly)
                     })
                     BrowseButton("Back to title", close)
                 }

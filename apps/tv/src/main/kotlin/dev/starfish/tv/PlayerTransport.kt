@@ -3,7 +3,6 @@
 package dev.starfish.tv
 
 import android.view.KeyEvent as AndroidKey
-import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -15,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +44,6 @@ import androidx.media3.common.Format
 import androidx.media3.common.Tracks
 import dev.starfish.core.AudioChoice
 import dev.starfish.core.Chapter
-import androidx.media3.ui.PlayerView
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.common.TrackSelectionOverride
 import androidx.tv.material3.Text
@@ -64,6 +64,8 @@ private enum class Panel { Audio, Subtitles, More, Chapters, Details, Measuremen
 
 private class PanelOption(val label: String, val detail: String?, val selected: Boolean, val apply: () -> Unit)
 
+private const val TextSizeOption = "Text size"
+
 /**
  * Video is a non-focusable native surface; Compose owns all remote focus and transport input.
  * Nothing here may cover or dim the picture: controls are a thin strip at the bottom, and track,
@@ -82,6 +84,8 @@ internal fun PlayerTransport(
     audioChoices: List<AudioChoice> = emptyList(),
     audioIndex: Int? = null,
     onAudio: (Int) -> Unit = {},
+    /** The film's frame rate from the server, used when the file itself declares none. */
+    frameRate: Float = 0f,
 ) {
     val configuration = LocalConfiguration.current
     val gutter = (configuration.screenWidthDp * 0.05f).dp
@@ -92,6 +96,8 @@ internal fun PlayerTransport(
     var panel by remember(player) { mutableStateOf<Panel?>(null) }
     var opener by remember(player) { mutableStateOf<FocusRequester?>(null) }
     var snapshot by remember(player) { mutableStateOf(player.transportSnapshot()) }
+    val context = LocalContext.current
+    var subtitleSize by remember { mutableStateOf(SubtitleSize.read(context)) }
     val rootFocus = remember(player) { FocusRequester() }
     val playFocus = remember(player) { FocusRequester() }
     val seekFocus = remember(player) { FocusRequester() }
@@ -172,7 +178,9 @@ internal fun PlayerTransport(
         Panel.Subtitles -> listOf(PanelOption("Off", null, snapshot.textDisabled || snapshot.text == null) {
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-        }) + localTracks(C.TRACK_TYPE_TEXT)
+        }) + localTracks(C.TRACK_TYPE_TEXT) +
+            // Steps through the sizes in place, so the viewer sees each one on the picture behind the panel.
+            PanelOption(TextSizeOption, subtitleSize.label, false) { subtitleSize = subtitleSize.next.also { SubtitleSize.save(context, it) } }
         Panel.More -> listOfNotNull(
             if (scenes.isNotEmpty()) PanelOption("Chapters", "${scenes.size}", false) { } else null,
             PanelOption("Playback info", null, false) { },
@@ -192,6 +200,7 @@ internal fun PlayerTransport(
             panel == Panel.More && option.label == "Chapters" -> { panel = Panel.Chapters; interaction++ }
             panel == Panel.More -> { panel = Panel.Details; interaction++ }
             panel == Panel.Details -> { panel = Panel.Measurements; interaction++ }
+            panel == Panel.Subtitles && option.label == TextSizeOption -> { option.apply(); interaction++ }
             else -> { option.apply(); close() }
         }
     }
@@ -202,7 +211,11 @@ internal fun PlayerTransport(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
-                snapshot = player.transportSnapshot()
+                // The player reports an event each time it starts or stops loading, about every second. With the
+                // controls hidden nothing shows the position, so keep the old one: an unchanged snapshot draws
+                // nothing over the film. The timer below refreshes it the moment the controls appear.
+                val next = player.transportSnapshot()
+                snapshot = if (visible) next else next.copy(position = snapshot.position)
                 if (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) ||
                     events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)) visible = true
             }
@@ -277,33 +290,31 @@ internal fun PlayerTransport(
             .focusRequester(rootFocus).focusable(),
     ) {
         AndroidView(
-            factory = { PlayerView(it).apply {
-                useController = false
-                isFocusable = false
-                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+            factory = { PictureView(it).apply {
                 // Streaming-service captions: white medium-weight sans text with a soft shadow and no box,
                 // whatever the TV's caption setting (many TVs default to white on black boxes that cover the
                 // picture). Colours, boxes and sizes from the file are dropped for the same reason.
-                subtitleView?.setStyle(CaptionStyleCompat(android.graphics.Color.WHITE,
+                subtitles.setStyle(CaptionStyleCompat(android.graphics.Color.WHITE,
                     android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
                     CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, android.graphics.Color.argb(0xCC, 0, 0, 0),
                     android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)))
-                subtitleView?.setApplyEmbeddedStyles(false)
-                subtitleView?.setApplyEmbeddedFontSizes(false)
-                subtitleView?.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.1f)
+                subtitles.setApplyEmbeddedStyles(false)
+                subtitles.setApplyEmbeddedFontSizes(false)
                 this.player = player
             } },
             update = {
+                it.declaredFrameRate = frameRate
                 it.player = player
                 it.keepScreenOn = snapshot.isPlaying
                 // Captions stay on while the controls are open, so a newly chosen track shows straight away;
                 // they move up above the control strip and return when it hides.
-                it.subtitleView?.setBottomPaddingFraction(if (visible) .30f else .08f)
+                it.subtitles.setBottomPaddingFraction(if (visible) .30f else .08f)
+                it.subtitles.setFractionalTextSize(subtitleSize.fraction)
             },
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
         )
+        if (snapshot.buffering) BufferingRing(Modifier.align(Alignment.Center))
         if (visible) {
             Column(
                 Modifier.fillMaxWidth().align(Alignment.BottomCenter)
@@ -315,7 +326,10 @@ internal fun PlayerTransport(
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (snapshot.status != "Playing") Text(snapshot.status, fontSize = 15.sp, color = Color(0xFFD1D1D6))
+                    // The spinner already shows loading and the play/pause chip shows paused; only say what
+                    // the controls can't.
+                    if (snapshot.status in setOf("Finished", "Playback interrupted"))
+                        Text(snapshot.status, fontSize = 15.sp, color = Color(0xFFD1D1D6))
                 }
                 SeekTimeline(snapshot.position, snapshot.duration, snapshot.canSeek,
                     onSeek = ::seek, onToggle = ::toggle,
@@ -340,9 +354,10 @@ internal fun PlayerTransport(
                         Modifier.focusRequester(moreFocus).semantics { contentDescription = "More playback options" },
                         active = panel in setOf(Panel.More, Panel.Chapters, Panel.Details, Panel.Measurements))
                 }
-                // Until the length is known the player can't seek yet; that is not a property of the stream.
-                if (!snapshot.canSeek) Text(if (snapshot.duration <= 0) "Skipping is available once the movie has loaded."
-                    else "This stream does not currently support seeking.", color = Color(0xFFD1D1D6), fontSize = 13.sp)
+                // While the movie loads its length is unknown and seeking simply waits; that needs no words.
+                // A loaded stream that still can't seek is a real limit, so say it.
+                if (!snapshot.canSeek && snapshot.duration > 0)
+                    Text("This stream does not support seeking.", color = Color(0xFFD1D1D6), fontSize = 13.sp)
             }
             panel?.let { shown ->
                 PlayerPanel(
@@ -471,7 +486,22 @@ private fun SeekTimeline(position: Long, duration: Long, enabled: Boolean, onSee
 
 private data class TransportSnapshot(val position: Long, val duration: Long, val isPlaying: Boolean,
     val playWhenReady: Boolean, val status: String, val canSeek: Boolean, val hasAudio: Boolean, val hasText: Boolean,
-    val audio: Format?, val text: Format?, val textDisabled: Boolean)
+    val audio: Format?, val text: Format?, val textDisabled: Boolean) {
+    /** Waiting for data while meant to be playing: the only time the picture shows a spinner. */
+    val buffering get() = status == "Buffering…" && playWhenReady
+}
+
+/** A turning ring, drawn once; each frame only rotates its layer. */
+@Composable
+private fun BufferingRing(modifier: Modifier) {
+    val turn = androidx.compose.animation.core.rememberInfiniteTransition(label = "buffering").animateFloat(0f, 360f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900,
+            easing = androidx.compose.animation.core.LinearEasing)), label = "turn")
+    androidx.compose.foundation.Canvas(modifier.size(44.dp).graphicsLayer { rotationZ = turn.value }) {
+        drawArc(Color.White.copy(alpha = .9f), 0f, 270f, false,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    }
+}
 
 private fun Player.transportSnapshot(): TransportSnapshot {
     val length = duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0

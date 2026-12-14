@@ -45,9 +45,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import dev.starfish.core.*
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -63,6 +61,17 @@ fun StarfishApp(model: LibraryModel = viewModel(factory = LibraryModel.Factory(L
     StarfishContent(state, model)
 }
 
+/** The picture behind Home. With nothing to show, the splash has nothing to wait for. */
+@Composable
+private fun HomeStage(stage: () -> MediaItem?, session: dev.starfish.core.Session, covered: MutableState<Boolean>,
+    onReady: () -> Unit) {
+    val item = stage()
+    LaunchedEffect(item == null) { if (item == null) onReady() }
+    // While the backdrop paints every pixel (its layer starts with the canvas colour), the page needs no fill.
+    DisposableEffect(item != null) { covered.value = item != null; onDispose { covered.value = false } }
+    item?.let { HomeBackdrop(it, session, onReady = onReady) }
+}
+
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun StarfishContent(state: LibraryState, model: LibraryModel, sample: Boolean = false) {
@@ -73,8 +82,21 @@ internal fun StarfishContent(state: LibraryState, model: LibraryModel, sample: B
     var lastFocused by remember(viewer) { mutableStateOf("nav:Home") }
     val firstNavigation = remember(viewer) { FocusRequester() }
     val overlay = state.selected != null || state.catalogTitle != null || state.request != null || state.playback != null
-    LaunchedEffect(state.booting, viewer, overlay) {
-        if (!state.booting && viewer != null && !overlay) {
+    // Until the first library answer arrives there is nothing true to show, so the splash stays up: never an empty
+    // library or a loading line. A failed load ends the splash, and the error shows instead.
+    val starting = state.booting || (state.session != null && state.loading && state.error == null &&
+        state.items.isEmpty() && state.resume.isEmpty() && !overlay)
+    // Home appears whole: the splash stays until the hero's picture is drawn, at most 1.5 s after the library
+    // arrives, then fades. Never a flat screen with text waiting for its art.
+    var revealed by remember(viewer) { mutableStateOf(false) }
+    LaunchedEffect(starting, viewer) { if (!starting && viewer != null) { kotlinx.coroutines.delay(1_500); revealed = true } }
+    LaunchedEffect(overlay, page) { if (overlay || page != "Home") revealed = true }
+    val splash = starting || (viewer != null && !revealed)
+    // Startup ends when the splash lifts on a whole screen; Android records it as the time to full display.
+    val activity = androidx.activity.compose.LocalActivity.current
+    LaunchedEffect(splash) { if (!splash) activity?.reportFullyDrawn() }
+    LaunchedEffect(starting, viewer, overlay) {
+        if (!starting && viewer != null && !overlay) {
             withFrameNanos {}
             val target = focusTargets[lastFocused] ?: firstNavigation
             if (runCatching { target.requestFocus() }.isFailure)
@@ -91,11 +113,12 @@ internal fun StarfishContent(state: LibraryState, model: LibraryModel, sample: B
             model.refresh()
         }
     }
-    Box(Modifier.fillMaxSize().background(StarfishColors.Canvas)) {
+    // One full-screen fill, and none under Home's backdrop, which covers it: a TV GPU runs out of pixels per
+    // frame at 1080p, and every pass hidden under another one is one it can't spend on the frame.
+    val backdropCovers = remember(viewer) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().drawBehind { if (!backdropCovers.value) drawRect(StarfishColors.Canvas) }) {
         when {
-            state.booting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Wordmark(44.dp)
-            }
+            starting -> Box(Modifier.fillMaxSize())
             state.session == null -> ConnectScreen(state, model)
             state.catalogTitle != null -> screenStates.SaveableStateProvider("catalog:${state.catalogTitle!!.id}") { CatalogDetail(state, model) }
             state.request != null -> RequestJourney(state, model) { model.selectRequest(null); page = "Settings" }
@@ -117,16 +140,17 @@ internal fun StarfishContent(state: LibraryState, model: LibraryModel, sample: B
                 val featured = if (page == "Home") homeFeatured(state.items, state.resume) else null
                 // In the rows, the bar steps aside and the spotlighted title takes the background.
                 var rowsMode by remember(viewer) { mutableStateOf(false) }
-                var spotlight by remember(viewer) { mutableStateOf<MediaItem?>(null) }
+                // Read only by the backdrop's own scope: a new spotlight redraws the picture, not this whole shell.
+                val spotlight = remember(viewer) { mutableStateOf<MediaItem?>(null) }
                 val barShown by androidx.compose.animation.core.animateFloatAsState(
                     if (page == "Home" && rowsMode) 0f else 1f, label = "bar")
-                (spotlight?.takeIf { page == "Home" } ?: featured)?.let { HomeBackdrop(it, state.session!!) }
-                Column(Modifier.fillMaxSize().padding(horizontal = if (compact) 32.dp else 56.dp, vertical = if (compact) 16.dp else 24.dp)) {
-                    Column(Modifier.clipToBounds().layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val height = (placeable.height * barShown).roundToInt()
-                        layout(placeable.width, height) { placeable.place(0, height - placeable.height) }
-                    }.graphicsLayer { alpha = barShown }) {
+                // Where the bar ends up; the page is measured once for that, then both only slide.
+                val barTarget = if (page == "Home" && rowsMode) 0f else 1f
+                val home = page == "Home"
+                HomeStage({ spotlight.value?.takeIf { home } ?: featured }, state.session!!, backdropCovers, onReady = { revealed = true })
+                androidx.compose.ui.layout.Layout(modifier = Modifier.fillMaxSize()
+                    .padding(horizontal = if (compact) 32.dp else 56.dp, vertical = if (compact) 16.dp else 24.dp), content = {
+                    Column(Modifier.graphicsLayer { alpha = barShown }) {
                     // Entering the bar from content lands on the current destination, not the nearest tab.
                     Row(Modifier.fillMaxWidth().focusProperties {
                         enter = { (if (page == "Home") firstNavigation else focusTargets["nav:$page"]) ?: FocusRequester.Default }
@@ -145,7 +169,7 @@ internal fun StarfishContent(state: LibraryState, model: LibraryModel, sample: B
                             horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                             for ((destination, label) in listOf("Home" to "Home", "Discover" to "Search", "Requests" to "Requests")) {
                                 val requester = if (destination == "Home") firstNavigation
-                                    else focusTargets.getOrPut("nav:$destination") { FocusRequester() }
+                                    else focusTargets.target("nav:$destination")
                                 val visibility = remember(destination) { BringIntoViewRequester() }
                                 BrowseButton(label, onClick = { page = destination },
                                     modifier = Modifier.focusRequester(requester).bringIntoViewRequester(visibility).onFocusChanged {
@@ -160,7 +184,7 @@ internal fun StarfishContent(state: LibraryState, model: LibraryModel, sample: B
                         }
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
                             RoundButton(R.drawable.ic_settings, "Settings", { page = "Settings" },
-                                Modifier.focusRequester(focusTargets.getOrPut("nav:Settings") { FocusRequester() })
+                                Modifier.focusRequester(focusTargets.target("nav:Settings"))
                                     .onFocusChanged { if (it.isFocused) lastFocused = "nav:Settings" }
                                     .semantics { selected = page == "Settings" }, selected = page == "Settings")
                         }
@@ -168,11 +192,11 @@ internal fun StarfishContent(state: LibraryState, model: LibraryModel, sample: B
                     if (sample) Text("Sample library", color = Color(0xFFE6B67C), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                     Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
                     }
-                    screenStates.SaveableStateProvider(page) {
+                    Box { screenStates.SaveableStateProvider(page) {
                         when (page) {
                             "Home" -> BrowseScreen(state, model, page,
                                 focusTargets = focusTargets, onFocused = { lastFocused = it },
-                                onRowsMode = { rowsMode = it }, onSpotlight = { spotlight = it },
+                                onRowsMode = { rowsMode = it }, onSpotlight = { spotlight.value = it },
                                 onDiscover = { page = "Discover" },
                                 onHome = { page = "Home"; lastFocused = "nav:Home"; runCatching { firstNavigation.requestFocus() } })
                             else -> {
@@ -186,9 +210,27 @@ internal fun StarfishContent(state: LibraryState, model: LibraryModel, sample: B
                                 }
                             }
                         }
+                    } }
+                }) { measurables, constraints ->
+                    // Folding the bar used to resize the page every frame, re-measuring every row: the stutter
+                    // between Play and the first row. Now the page is measured for the bar's final state and the
+                    // fold only moves things, which costs a placement per frame, not a layout.
+                    val loose = constraints.copy(minHeight = 0)
+                    val bar = measurables[0].measure(loose)
+                    val reserved = (bar.height * barTarget).roundToInt()
+                    val content = measurables[1].measure(loose.copy(maxHeight = (constraints.maxHeight - reserved).coerceAtLeast(0)))
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        val top = (bar.height * barShown).roundToInt()
+                        bar.place(0, top - bar.height)
+                        content.place(0, top)
                     }
                 }
             }
+        }
+        // One splash from launch until Home can be shown whole; it fades as Home appears beneath it.
+        androidx.compose.animation.AnimatedVisibility(splash, enter = androidx.compose.animation.EnterTransition.None,
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(280))) {
+            Box(Modifier.fillMaxSize().background(StarfishColors.Canvas), contentAlignment = Alignment.Center) { Wordmark(44.dp) }
         }
     }
 }
@@ -257,9 +299,9 @@ private fun ConnectScreen(state: LibraryState, model: LibraryModel) {
             } else Input(password, { password = it }, "Password", Modifier.fillMaxWidth().focusRequester(passwordFocus), password = true,
                 last = true, onSubmit = ::submit)
             if (!returning)
-                Input(seerr, { seerr = it }, "Requests address (Seerr) · optional", Modifier.fillMaxWidth(), last = true, onSubmit = ::submit)
+                Input(seerr, { seerr = it }, "Seerr address for requests, optional", Modifier.fillMaxWidth(), last = true, onSubmit = ::submit)
             state.error?.let { StatusLine(it, StarfishColors.Error, R.drawable.ic_attention) }
-            BrowseButton(if (state.busy) "Connecting…" else if (returning) "Sign In" else "Connect library",
+            BrowseButton(if (state.busy) "Connecting…" else if (returning) "Sign in" else "Connect library",
                 ::submit, Modifier.fillMaxWidth(), enabled = canSubmit, primary = true, wide = true)
             if (returning) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BrowseButton("Not ${hint.userName}?", { user = ""; fullForm = true }, navigation = true)
@@ -280,6 +322,8 @@ internal fun Input(
     last: Boolean = false,
     onSubmit: () -> Unit = {},
     leading: Int? = null,
+    /** A lone field such as search: the hint sits inside the empty field and never floats up as a label. */
+    hintOnly: Boolean = false,
 ) {
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -299,7 +343,8 @@ internal fun Input(
         androidx.compose.material3.TextField(
             value,
             change,
-            label = { androidx.compose.material3.Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            label = if (hintOnly) null else { { androidx.compose.material3.Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+            placeholder = if (!hintOnly) null else { { androidx.compose.material3.Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
             shape = RoundedCornerShape(14.dp),
             leadingIcon = leading?.let { icon -> { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), null) } },
             singleLine = true,
@@ -393,6 +438,8 @@ internal fun Artwork(
     role: ArtworkRole = if (backdrop) ArtworkRole.BACKDROP else ArtworkRole.POSTER,
     /** Fill the frame even with artwork of the other orientation, instead of letterboxing it. */
     fill: Boolean = false,
+    /** Called once the picture is drawn, or has failed and will not be. */
+    onSettled: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val source = item.artwork(role)
@@ -411,7 +458,8 @@ internal fun Artwork(
             lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.padding(14.dp).clearAndSetSemantics {})
-        if (request != null)
+        if (request == null) LaunchedEffect(Unit) { onSettled() }
+        else
             AsyncImage(
                 request,
                 contentDescription = null,
@@ -419,12 +467,13 @@ internal fun Artwork(
                 alignment = alignment,
                 onSuccess = {
                     loaded = true
+                    onSettled()
                     val drawable = it.result.drawable
                     if (!fill && drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0)
                         fitPoster = if (landscape) drawable.intrinsicWidth < drawable.intrinsicHeight * 1.35f
                             else drawable.intrinsicWidth > drawable.intrinsicHeight
                 },
-                onError = { loaded = false },
+                onError = { loaded = false; onSettled() },
                 modifier = Modifier.fillMaxSize(),
             )
     }

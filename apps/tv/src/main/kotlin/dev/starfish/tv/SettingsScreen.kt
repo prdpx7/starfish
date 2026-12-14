@@ -174,7 +174,7 @@ internal fun SeerrConnection(state: LibraryState, model: LibraryModel, editing: 
         Input(server, { server = it }, "Seerr URL", Modifier.fillMaxWidth())
         Input(username, { username = it }, "Jellyfin username", Modifier.fillMaxWidth())
         Input(password, { password = it }, "Jellyfin password", Modifier.fillMaxWidth(), password = true)
-        Text("Use HTTPS outside your trusted home network. HTTP credentials are sent unencrypted.", color = StarfishColors.Tertiary, fontSize = 13.sp)
+        Text("Use HTTPS outside your home network. HTTP sends passwords unencrypted.", color = StarfishColors.Tertiary, fontSize = 13.sp)
         BrowseButton(if (state.busy) "Connecting…" else "Connect using Jellyfin", { model.connectSeerr(server, username, password); password = "" },
             enabled = !state.busy && server.isNotBlank() && username.isNotBlank() && password.isNotEmpty(), primary = true)
     }

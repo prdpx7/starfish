@@ -6,7 +6,7 @@ android {
         java.srcDir(rootProject.file("tests/android-fixtures"))
         assets.srcDir(rootProject.file("tests/android-fixtures/assets"))
     }
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "dev.starfish.mobile"
         minSdk = 26
@@ -28,9 +28,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
-    implementation("androidx.media3:media3-ui:1.8.0")
+    implementation("androidx.media3:media3-ui:1.11.1")
     implementation("androidx.recyclerview:recyclerview:1.3.0")
-    implementation("androidx.media3:media3-session:1.8.0")
+    implementation("androidx.media3:media3-session:1.11.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")

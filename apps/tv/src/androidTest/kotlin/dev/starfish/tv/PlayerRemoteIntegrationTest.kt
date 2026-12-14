@@ -161,7 +161,10 @@ class PlayerRemoteIntegrationTest {
         compose.onNodeWithText("Forward").assertIsNotEnabled()
         compose.onNodeWithText("Audio").assertIsNotEnabled()
         compose.onNodeWithText("Subtitles").assertIsNotEnabled()
-        compose.onNodeWithText("Skipping is available once the movie has loaded.").assertIsDisplayed()
+        // Loading is shown by the spinner alone: no status words over the picture.
+        compose.onNodeWithText("Skipping is available once the movie has loaded.").assertDoesNotExist()
+        compose.onNodeWithText("Buffering…").assertDoesNotExist()
+        compose.onNodeWithText("Loading…").assertDoesNotExist()
         capture("loading-unseekable")
         focus("Back to title")
         key(KeyEvent.KEYCODE_DPAD_CENTER)

@@ -84,7 +84,7 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Input(state.query, { if (it != state.query) model.discover(it) }, "Search movies and shows",
-                Modifier.widthIn(max = 680.dp).fillMaxWidth(), leading = R.drawable.ic_search,
+                Modifier.widthIn(max = 680.dp).fillMaxWidth(), leading = R.drawable.ic_search, hintOnly = true,
                 last = true, onSubmit = { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) })
         }
         if (state.searching) Text("Searching…", color = Secondary, fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -122,7 +122,7 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
                 SectionTitle(if (state.query.isBlank()) "Popular to request" else if (onServer) "From the catalog" else "Not in your library yet")
                 Text("Choose a title to request it. It joins your library when it’s ready.", color = Secondary, fontSize = 15.sp)
             }
-            state.catalogCachedAt?.let { Text("Saved results · checked ${metadataTime(it)}", color = Secondary, fontSize = 14.sp) }
+            state.catalogCachedAt?.let { Text("Saved results, checked ${metadataTime(it)}", color = Secondary, fontSize = 14.sp) }
             if (state.catalogError != null) {
                 StatusLine(state.catalogError.orEmpty(), StarfishColors.Error, R.drawable.ic_attention)
                 BrowseButton("Retry discovery", { model.discover(state.query, force = true) }, enabled = !state.searching)
@@ -133,7 +133,7 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
                     local.providerIds.any { it.key.equals("Tmdb", true) && it.value == title.id.toString() }
             } }
             // First entry from the search field starts at the first title, later entries restore.
-            val firstCatalog = catalogItems.firstOrNull()?.let { focusTargets.getOrPut("Discover:catalog:${it.type}:${it.id}") { FocusRequester() } }
+            val firstCatalog = catalogItems.firstOrNull()?.let { focusTargets.target("Discover:catalog:${it.type}:${it.id}") }
             LazyRow(
                 Modifier.bleed(RowBleed).then(if (firstCatalog != null) Modifier.focusRestorer(firstCatalog) else Modifier),
                 state = catalogRow,
@@ -143,7 +143,7 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
                 itemsIndexed(catalogItems, key = { _, it -> "${it.type}:${it.id}" }) { index, item ->
                     val target = "Discover:catalog:${item.type}:${item.id}"
                     CatalogPoster(item, compact, { model.selectCatalog(item) },
-                        Modifier.focusRequester(focusTargets.getOrPut(target) { FocusRequester() })
+                        Modifier.focusRequester(focusTargets.target(target))
                             .onFocusChanged {
                                 if (it.hasFocus) {
                                     onFocused(target)
@@ -156,7 +156,7 @@ fun DiscoverScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
             if (!state.searching && state.catalog.isEmpty() && state.catalogError == null) {
                 Text(when {
                     state.query.isBlank() -> "No catalog titles are available right now."
-                    state.librarySearchError != null -> "No catalog matches. Your library search needs another try."
+                    state.librarySearchError != null -> "No catalog matches. The library search failed, so try again."
                     state.search.isNotEmpty() -> "No additional catalog matches."
                     else -> "No catalog matches. Try a different title or check again."
                 }, color = Secondary)
@@ -180,6 +180,7 @@ internal fun CatalogPoster(item: CatalogTitle, compact: Boolean, onClick: () -> 
                         contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
             CatalogBadge(item.status, Modifier.align(Alignment.TopEnd).padding(8.dp))
+            RatingPill(item.rating, Modifier.align(Alignment.TopStart).padding(7.dp))
         },
     ) { focused ->
         Text(item.name, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
@@ -190,13 +191,17 @@ internal fun CatalogPoster(item: CatalogTitle, compact: Boolean, onClick: () -> 
     }
 }
 
-/** Seerr media status as a shape on the poster: requestable, already requested, or on the server. */
+/**
+ * Seerr media status on the poster, only where it is news: on your server, or already requested. Requestable is
+ * the normal case in the catalog, so it gets no mark (a "+" on every poster said nothing and covered titles);
+ * screen readers still hear it.
+ */
 @Composable
 private fun CatalogBadge(status: Int?, modifier: Modifier) {
     val (icon, description, tint) = when (status) {
         5, 4 -> Triple(R.drawable.ic_check, if (status == 5) "On your server" else "Partly on your server", StarfishColors.Success)
         2, 3 -> Triple(R.drawable.ic_clock, "Requested", StarfishColors.Warning)
-        else -> Triple(R.drawable.ic_plus, "Can be requested", StarfishColors.Ink)
+        else -> { Box(modifier.semantics { contentDescription = "Can be requested" }); return }
     }
     Box(modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xB3141418))
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
@@ -219,7 +224,7 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
     val primaryFocus = remember(title.id) { FocusRequester() }
     val firstProfileFocus = remember(title.id) { FocusRequester() }
     val compact = LocalConfiguration.current.screenHeightDp < 400
-    BackHandler { model.selectCatalog(null) }
+    BackHandler { model.closeCatalog() }
     // Land on the main action once availability is known; Back is one press up. The request button is
     // disabled while versions load, so try again when loading ends instead of settling on Back.
     LaunchedEffect(title.id, title.availability, profilesLoading) {
@@ -233,7 +238,7 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
         scope.launch {
             try { profiles = model.movieRequestProfiles() }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { profilesError = "Couldn’t load versions. Check your requests connection, then retry." }
+            catch (e: Exception) { profilesError = "Couldn’t load versions. Check your Seerr connection, then retry." }
             finally { profilesLoading = false }
         }
     }
@@ -248,7 +253,7 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(.5f to Color.Transparent, 1f to StarfishColors.Canvas)))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 56.dp, vertical = if (compact) 16.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) {
-            item { BrowseButton("Back", { model.selectCatalog(null) }, Modifier.focusRequester(backFocus), navigation = true, icon = R.drawable.ic_player_back) }
+            item { BrowseButton("Back", { model.closeCatalog() }, Modifier.focusRequester(backFocus), navigation = true, icon = R.drawable.ic_player_back) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
                     if (!compact) Box(Modifier.width(160.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).background(StarfishColors.SurfaceRaised)) {
@@ -268,7 +273,11 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
                             color = Secondary, fontSize = 16.sp)
                         if (title.overview.isNotBlank()) Text(title.overview, color = StarfishColors.Ink.copy(alpha = .84f), fontSize = 16.sp, lineHeight = 23.sp,
                             maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
-                        if (title.overview.length > 200) BrowseButton(if (expanded) "Less" else "Read more", { expanded = !expanded }, navigation = true)
+                        // Once opened the synopsis stays open; focus returns to the main action.
+                        if (title.overview.length > 200 && !expanded) BrowseButton("Read more", {
+                            if (runCatching { primaryFocus.requestFocus() }.isFailure) runCatching { backFocus.requestFocus() }
+                            expanded = true
+                        }, navigation = true)
                     }
                 }
             }
@@ -277,7 +286,7 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
                 title.availability == "checking" -> {}
                 title.availability == "unconfirmed" -> {
                     item { Text("We couldn’t confirm whether you already have this. Check again before requesting another copy.", color = Secondary, fontSize = 16.sp) }
-                    item { BrowseButton("Check library again", { model.selectCatalog(title) }, Modifier.focusRequester(primaryFocus), enabled = !state.busy, primary = true) }
+                    item { BrowseButton("Check library again", { model.refreshCatalog() }, Modifier.focusRequester(primaryFocus), enabled = !state.busy, primary = true) }
                 }
                 title.jellyfinItemId != null ->
                     item { BrowseButton("Open in your library", { model.openAvailable(title) }, Modifier.focusRequester(primaryFocus), primary = true, icon = R.drawable.ic_player_play) }
@@ -286,7 +295,7 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
                     item {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             title.requestId?.let { id -> BrowseButton("View progress", { model.openCatalogRequest(id) }, Modifier.focusRequester(primaryFocus), enabled = !state.busy, primary = true) }
-                            BrowseButton("Check library again", { model.selectCatalog(title) })
+                            BrowseButton("Check library again", { model.refreshCatalog() })
                         }
                     }
                 }
@@ -334,11 +343,15 @@ fun CatalogDetail(state: LibraryState, model: LibraryModel) {
                                 Modifier.focusRequester(primaryFocus),
                                 enabled = !state.busy && !profilesLoading && profilesError == null && (title.type != "tv" || selectedSeasons.isNotEmpty()),
                                 primary = true, icon = R.drawable.ic_download)
-                            Text("Follows your approval rules. Audio is checked again when the file arrives.",
+                            Text("Seerr’s approval rules apply. Radarr checks the audio again when the file arrives.",
                                 color = StarfishColors.Tertiary, fontSize = 14.sp, modifier = Modifier.widthIn(max = 380.dp))
                         }
                     }
                 }
+            }
+            // Each title leads on to more like it; Back walks back through them.
+            if (state.catalogRelated.isNotEmpty()) item(key = "more-like-this") {
+                RequestableRow(state.catalogRelated, compact, heading = "More like this") { model.openRelatedCatalog(it) }
             }
         }
     }
@@ -410,7 +423,7 @@ fun RequestsScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
         modifier = Modifier.widthIn(max = 900.dp),
     ) {
         item { Text("Requests", fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, modifier = Modifier.padding(bottom = 6.dp)) }
-        state.requestsCachedAt?.let { item { Text("Saved requests · checked ${metadataTime(it)}", color = Secondary, fontSize = 14.sp) } }
+        state.requestsCachedAt?.let { item { Text("Saved requests, checked ${metadataTime(it)}", color = Secondary, fontSize = 14.sp) } }
         if (state.requestsError != null) item {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 StatusLine(state.requestsError.orEmpty(), StarfishColors.Error, R.drawable.ic_attention)
@@ -422,7 +435,7 @@ fun RequestsScreen(state: LibraryState, model: LibraryModel, onSettings: () -> U
         items(state.requests, key = { it.id }) { request ->
             val target = "Requests:${request.id}"
             androidx.tv.material3.Surface(onClick = { model.selectRequest(request) },
-                modifier = Modifier.fillMaxWidth().focusRequester(focusTargets.getOrPut(target) { FocusRequester() })
+                modifier = Modifier.fillMaxWidth().focusRequester(focusTargets.target(target))
                     .onFocusChanged { if (it.isFocused) onFocused(target) },
                 shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(18.dp)),
                 scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
@@ -482,13 +495,14 @@ private fun TransferProgress(request: RequestStatus) {
             if (!request.progressStale) {
                 val speed = it.bytesPerSecond?.let { value -> "${transferBytes(value)}/s" }
                 val eta = it.etaSeconds?.let { value -> if (value < 60) "$value s" else if (value < 3600) "${value / 60} min" else "${value / 3600} h ${(value % 3600) / 60} min" }
-                val detail = listOfNotNull(speed, eta?.let { value -> "ETA $value · qBittorrent estimate" }).joinToString(" · ")
+                val detail = listOfNotNull(speed, eta?.let { value -> "about $value left, by qBittorrent’s estimate" }).joinToString(" · ")
+                    .replaceFirstChar { c -> c.uppercase() }
                 if (detail.isNotBlank()) Text(detail, color = Secondary, fontSize = 15.sp)
             }
             Text("${if (request.progressStale) "Last checked" else "Checked"} ${metadataTime(it.checkedAt)}", color = StarfishColors.Tertiary, fontSize = 13.sp)
         }
         if (request.progressStale && request.progressUpdatedAt != null)
-            Text("Observed ${request.progressUpdatedAt}", color = Secondary, fontSize = 14.sp)
+            Text("Last update ${request.progressUpdatedAt}", color = Secondary, fontSize = 14.sp)
     }
 }
 
@@ -677,7 +691,7 @@ private fun LazyListScope.releaseChoices(
     state.releaseSearchError?.let { message -> item { StatusLine(message, StarfishColors.Error, R.drawable.ic_attention) } }
     if (search == null) return
     item {
-        Text(if (search.candidates.isEmpty()) "No releases for “${request.title}” in this search. That does not prove none exist. · Checked ${metadataTime(search.checkedAt)}"
+        Text(if (search.candidates.isEmpty()) "This search found no releases for “${request.title}”. Others may still exist. Checked ${metadataTime(search.checkedAt)}"
             else "${search.candidates.size} releases for “${request.title}” · Checked ${metadataTime(search.checkedAt)}",
             color = Secondary, fontSize = 15.sp, lineHeight = 22.sp)
     }

@@ -16,7 +16,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.starfish.core.*
 import io.ktor.client.HttpClient
@@ -66,7 +65,7 @@ class CommonPlayerIntegrationTest {
         port = InstrumentationRegistry.getArguments().getString("fixturePort")?.toIntOrNull()
             ?: error("Run scripts/tv-common-player-integration.sh with its local media fixture.")
         check(port in 1024..65535)
-        // Observing actual native errors must survive a PlayerView being removed by the error panel.
+        // Observing actual native errors must survive a PictureView being removed by the error panel.
         compose.runOnUiThread { root.viewTreeObserver.addOnGlobalLayoutListener(layoutObserver) }
     }
 
@@ -136,7 +135,7 @@ class CommonPlayerIntegrationTest {
         assertEquals(false, finished.nextEpisode?.continuation?.canAutoplay)
         assertTrue(finished.items.single { it.id == first.id }.userData.played)
         assertTrue(finished.resume.none { it.id == first.id })
-        compose.onNodeWithText("Next season · select Play to continue.").assertIsDisplayed()
+        compose.onNodeWithText("Next season. Select Play to continue.").assertIsDisplayed()
         compose.onNodeWithText("Play next episode").assertIsFocused()
         capture("season-confirmation")
         assertUnclipped("Finished · ${first.playbackTitle}")
@@ -315,7 +314,7 @@ class CommonPlayerIntegrationTest {
 
     private fun player() = findPlayer(root)
     private fun findPlayer(view: View): ExoPlayer? {
-        if (view is PlayerView) return view.player as? ExoPlayer
+        if (view is PictureView) return view.player as? ExoPlayer
         if (view is ViewGroup) for (index in 0 until view.childCount) findPlayer(view.getChildAt(index))?.let { return it }
         return null
     }

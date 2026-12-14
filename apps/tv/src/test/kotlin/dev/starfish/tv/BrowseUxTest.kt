@@ -209,6 +209,13 @@ class BrowseUxTest {
         val action = compose.onNodeWithText("Resume").fetchSemanticsNode().boundsInRoot
         Assert.assertTrue("Primary action is outside safe area", action.bottom <= root.bottom - 18)
         compose.onNodeWithText("Read more").assertExists()
+        // Opening the synopsis is one way: the button goes, no "Less", and focus returns to the main action.
+        compose.onNodeWithText("Read more").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Read more").assertDoesNotExist()
+        compose.onNodeWithText("Less").assertDoesNotExist()
+        compose.onNodeWithText("Resume").assertIsFocused()
     }
 
     @Test fun largeTextWrapsEpisodeActionsInsteadOfClippingTheirLabels() {

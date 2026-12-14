@@ -69,9 +69,19 @@ class DeviceProfileTest {
         }
     }
     @Test fun supportedHevcRemainsAvailableForAudioOnlyConversion() {
-        fun codecs(p: JsonObject) = p["TranscodingProfiles"]!!.jsonArray.single().jsonObject["VideoCodec"]!!.jsonPrimitive.content.split(",")
+        fun codecs(p: JsonObject) = p["TranscodingProfiles"]!!.jsonArray.map { it.jsonObject["VideoCodec"]!!.jsonPrimitive.content.split(",") }.distinct().single()
         assertTrue("hevc" in codecs(profile(hevc)))
         assertEquals(listOf("h264"), codecs(profile()))
+    }
+    @Test fun repackagingCopiesEveryAudioFormatThisDeviceDecodes() {
+        fun audio(p: JsonObject) = p["TranscodingProfiles"]!!.jsonArray.associate {
+            it.jsonObject["Container"]!!.jsonPrimitive.content to it.jsonObject["AudioCodec"]!!.jsonPrimitive.content.split(",") }
+        // FLAC rides in fragmented MP4. DTS is never copied into a stream: on the Sony it played in silence.
+        val withDts = audio(buildDeviceProfile("Fixture", listOf(hevc), listOf("aac", "ac3", "eac3", "dts", "flac"), emptySet()))
+        assertEquals(listOf("aac", "ac3", "eac3"), withDts["ts"])
+        assertEquals(listOf("aac", "ac3", "eac3", "flac"), withDts["mp4"])
+        // Never offered for copying when this device cannot decode it.
+        assertEquals(listOf("aac"), audio(profile(hevc))["mp4"])
     }
     @Test fun missingCapabilitiesDoNotAdvertiseAUniversalDirectPlayProfile() {
         assertTrue(profile()["DirectPlayProfiles"]!!.jsonArray.isEmpty())

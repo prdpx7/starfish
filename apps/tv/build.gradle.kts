@@ -6,11 +6,13 @@ android {
         java.srcDir(rootProject.file("tests/android-fixtures"))
         assets.srcDir(rootProject.file("tests/android-fixtures/assets"))
     }
-    compileSdk = 35
-    defaultConfig { applicationId = "dev.starfish.tv"; minSdk = 26; targetSdk = 35; versionCode = 2; versionName = "0.1.1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    compileSdk = 36
+    defaultConfig { applicationId = "dev.starfish.tv"; minSdk = 26; targetSdk = 35; versionCode = 3; versionName = "0.1.2"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     testOptions { unitTests.isIncludeAndroidResources = true }
     testBuildType = providers.gradleProperty("testBuildType").getOrElse("debug")
     buildFeatures { compose = true; buildConfig = true }
+    // The app is in English; library strings in some 80 other languages would only fill the APK.
+    androidResources { localeFilters += listOf("en") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     // Release signing comes from the environment so no key material lives in the repository.
     // Without STARFISH_KEYSTORE the release APK is signed with the local debug key (for testing only).
@@ -25,12 +27,23 @@ android {
     }
     buildTypes {
         getByName("release") { signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug") }
+        create("profiling") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false; isShrinkResources = false
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
         create("benchmark") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".benchmark"
             matchingFallbacks += listOf("debug")
         }
-        release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) } }
+        release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) } }
+    // The FFmpeg audio decoder is native code, built once per CPU type. Besides the universal APK, build one per
+    // type so a TV downloads only its own (most TVs, even 64-bit ones, run armeabi-v7a apps).
+    // Debug and test builds stay one APK, which the scripts and CI install by name.
+    val releaseBuild = gradle.startParameter.taskNames.any { it.contains("Release") }
+    splits { abi { isEnable = releaseBuild; reset(); include("armeabi-v7a", "arm64-v8a", "x86", "x86_64"); isUniversalApk = true } }
 }
 dependencies {
     implementation(project(":shared"))
@@ -42,13 +55,15 @@ dependencies {
     implementation("androidx.tv:tv-material:1.0.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
-    implementation("androidx.media3:media3-exoplayer:1.8.0")
-    implementation("androidx.media3:media3-exoplayer-hls:1.8.0")
-    implementation("androidx.media3:media3-datasource-okhttp:1.8.0")
-    implementation("androidx.media3:media3-ui:1.8.0")
-    implementation("androidx.media3:media3-session:1.8.0")
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.11.1")
+    implementation("androidx.media3:media3-ui:1.11.1")
+    implementation("androidx.media3:media3-session:1.11.1")
     implementation("io.ktor:ktor-client-okhttp:3.1.3")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    // QR codes for links shown on the TV (pure Java encoder, no Android or camera parts).
+    implementation("com.google.zxing:core:3.5.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("junit:junit:4.13.2")
