@@ -1,78 +1,160 @@
-# Minimal media stack for Starfish: Jellyfin + Seerr, with optional Radarr, Prowlarr and qBittorrent.
+# Starfish media stack: Jellyfin, Seerr, Radarr, Sonarr, Prowlarr and qBittorrent, set up and wired together.
 #
-#   cp .env.example .env     # set paths, user IDs and timezone
-#   docker compose up -d                  # Jellyfin + Seerr only
-#   docker compose --profile arr up -d    # also Radarr, Prowlarr and qBittorrent
+#   docker compose up -d
+#   docker compose logs -f setup      # watch it configure everything (about a minute)
 #
-# Everything lives under one DATA_DIR so Radarr can hardlink finished downloads into the
-# library instead of copying them:
-#   ${DATA_DIR}/media/movies    Jellyfin library, Radarr root folder
+# No other step is needed. Optional settings (paths, user IDs, password, demo films) go in a
+# .env file next to this one; see .env.example. Re-running `docker compose up -d` is safe.
+#
+# Everything lives under one DATA_DIR so Radarr can hardlink finished downloads into the library
+# instead of copying them:
+#   ${DATA_DIR}/media/movies    Jellyfin Movies library, Radarr root folder
+#   ${DATA_DIR}/media/shows     Jellyfin Shows library, Sonarr root folder
 #   ${DATA_DIR}/downloads       qBittorrent download folder
 
-x-linuxserver: &linuxserver
-  restart: unless-stopped
-  environment:
-    PUID: ${PUID}
-    PGID: ${PGID}
-    TZ: ${TZ}
+name: starfish
+
+x-ids: &ids
+  PUID: ${PUID:-1000}
+  PGID: ${PGID:-1000}
+  TZ: ${TZ:-Etc/UTC}
+
+# The setup helper: a small image built here from setup/ (uv, Python 3.13 and locked dependencies,
+# pinned by digest). Nothing is installed on the host.
+x-setup: &setup
+  build: ./setup
+  image: starfish-setup:local
+  pull_policy: build
+  restart: "no"
+  volumes:
+    - ${CONFIG_DIR:-./config}:/config
+    - ${DATA_DIR:-./data}:/data
 
 services:
+  # Runs first: creates the folders with the right owners and generates the password and API keys,
+  # so every app starts already knowing them.
+  init:
+    <<: *setup
+    command: ["init"]
+    network_mode: none
+    environment:
+      <<: *ids
+      STARFISH_USER: ${STARFISH_USER:-admin}
+      STARFISH_PASSWORD: ${STARFISH_PASSWORD:-}
+
   jellyfin:
-    image: jellyfin/jellyfin:latest
-    container_name: jellyfin
-    user: ${PUID}:${PGID}
+    image: jellyfin/jellyfin:12.4
+    user: ${PUID:-1000}:${PGID:-1000}
     ports: ["8096:8096"]
     volumes:
-      - ${CONFIG_DIR}/jellyfin:/config
-      - ${CONFIG_DIR}/jellyfin-cache:/cache
-      - ${DATA_DIR}/media:/data/media:ro
+      - ${CONFIG_DIR:-./config}/jellyfin:/config
+      - ${CONFIG_DIR:-./config}/jellyfin-cache:/cache
+      - ${DATA_DIR:-./data}/media:/data/media:ro
     # Hardware transcoding on Intel/AMD: uncomment. Starfish prefers direct play, so this is optional.
     # devices: ["/dev/dri:/dev/dri"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8096/health"]
+      interval: 10s
+      start_period: 120s
+    depends_on:
+      init: {condition: service_completed_successfully}
     restart: unless-stopped
 
   seerr:
-    image: ghcr.io/seerr-team/seerr:latest
-    container_name: seerr
+    image: ghcr.io/seerr-team/seerr:v3.5.2
     init: true
     environment:
-      TZ: ${TZ}
+      TZ: ${TZ:-Etc/UTC}
     ports: ["5055:5055"]
     volumes:
-      - ${CONFIG_DIR}/seerr:/app/config   # must be writable by UID 1000
+      - ${CONFIG_DIR:-./config}/seerr:/app/config
     security_opt: [no-new-privileges]
     cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:5055/api/v1/status"]
+      interval: 10s
+      start_period: 120s
+    depends_on:
+      init: {condition: service_completed_successfully}
     restart: unless-stopped
 
   radarr:
-    <<: *linuxserver
-    image: lscr.io/linuxserver/radarr:latest
-    container_name: radarr
-    profiles: [arr]
+    image: lscr.io/linuxserver/radarr:7.0.3
+    environment: *ids
     ports: ["7878:7878"]
     volumes:
-      - ${CONFIG_DIR}/radarr:/config
-      - ${DATA_DIR}:/data
+      - ${CONFIG_DIR:-./config}/radarr:/config
+      - ${DATA_DIR:-./data}:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:7878/ping"]
+      interval: 10s
+      start_period: 120s
+    depends_on:
+      init: {condition: service_completed_successfully}
+    restart: unless-stopped
+
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:4.0.20
+    environment: *ids
+    ports: ["8989:8989"]
+    volumes:
+      - ${CONFIG_DIR:-./config}/sonarr:/config
+      - ${DATA_DIR:-./data}:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8989/ping"]
+      interval: 10s
+      start_period: 120s
+    depends_on:
+      init: {condition: service_completed_successfully}
+    restart: unless-stopped
 
   prowlarr:
-    <<: *linuxserver
-    image: lscr.io/linuxserver/prowlarr:latest
-    container_name: prowlarr
-    profiles: [arr]
+    image: lscr.io/linuxserver/prowlarr:3.1.0
+    environment: *ids
     ports: ["9696:9696"]
     volumes:
-      - ${CONFIG_DIR}/prowlarr:/config
+      - ${CONFIG_DIR:-./config}/prowlarr:/config
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9696/ping"]
+      interval: 10s
+      start_period: 120s
+    depends_on:
+      init: {condition: service_completed_successfully}
+    restart: unless-stopped
 
   qbittorrent:
-    <<: *linuxserver
-    image: lscr.io/linuxserver/qbittorrent:latest
-    container_name: qbittorrent
-    profiles: [arr]
+    image: lscr.io/linuxserver/qbittorrent:5.3.1
     environment:
-      PUID: ${PUID}
-      PGID: ${PGID}
-      TZ: ${TZ}
+      <<: *ids
       WEBUI_PORT: 8080
+      TORRENTING_PORT: 6881
     ports: ["8080:8080", "6881:6881", "6881:6881/udp"]
     volumes:
-      - ${CONFIG_DIR}/qbittorrent:/config
-      - ${DATA_DIR}:/data
+      - ${CONFIG_DIR:-./config}/qbittorrent:/config
+      - ${DATA_DIR:-./data}:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/"]
+      interval: 10s
+      start_period: 120s
+    depends_on:
+      init: {condition: service_completed_successfully}
+    restart: unless-stopped
+
+  # Runs once everything is up: completes each app's first-run setup through its API, connects
+  # them to each other, then downloads the demo films (unless SEED_MOVIES=false).
+  setup:
+    <<: *setup
+    command: ["configure"]
+    # Every step is safe to repeat, so a failed run (say, a network hiccup) simply starts again.
+    restart: on-failure:3
+    environment:
+      <<: *ids
+      SEED_MOVIES: ${SEED_MOVIES:-true}
+      LAN_ADDRESS: ${LAN_ADDRESS:-}
+    depends_on:
+      jellyfin: {condition: service_healthy}
+      seerr: {condition: service_healthy}
+      radarr: {condition: service_healthy}
+      sonarr: {condition: service_healthy}
+      prowlarr: {condition: service_healthy}
+      qbittorrent: {condition: service_healthy}

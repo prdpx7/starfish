@@ -1,0 +1,10 @@
+[project]
+name = "starfish-setup"
+version = "0.1.0"
+description = "Configures the Starfish media stack on first start (see ../compose.yaml)."
+requires-python = "==3.13.*"
+# Standard library only. Add packages with exact pins (`uv add pkg==x.y.z`) and commit uv.lock.
+dependencies = []
+
+[tool.uv]
+package = false
