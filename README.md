@@ -8,7 +8,7 @@ Watch your own films and shows with the TV remote.</p>
 ## Features
 
 - **Watch.** Starfish plays files directly from Jellyfin, including 4K, HDR10 and Dolby Vision when your TV supports them. DTS and TrueHD sound plays even on TVs that can't decode it, so your server doesn't have to convert it. You get resume, chapters, audio and subtitle tracks, and a subtitle size setting.
-- **Browse.** Home opens on your newest title, then Continue watching, new additions, picks based on what you watched, and your largest genres. The artwork and details follow the title in focus.
+- **Browse.** Home opens on your newest title. Below it are Continue watching, new additions, picks based on what you watched, and your largest genres. The artwork and details change to the title in focus.
 - **Request.** If you run Seerr, search its catalog and request a title. Starfish shows each step until the title is ready to play.
 - **Owner tools.** If you run Radarr, see a download's progress and why it is stuck, and choose a different release when Radarr's choice is wrong.
 
@@ -31,15 +31,15 @@ Starfish connects straight to the servers you already run. It has no server, acc
 | Service | Required | Used for |
 |---|---|---|
 | [Jellyfin](https://jellyfin.org) 10.9 or newer | Yes | Sign-in, library, playback, progress |
-| [Seerr](https://github.com/seerr-team/seerr) or Jellyseerr | Optional | Search and requests. Signs in with your Jellyfin account. |
+| [Seerr](https://github.com/seerr-team/seerr) or Jellyseerr | Optional | Search and requests. It signs in with your Jellyfin account. |
 | [Radarr](https://radarr.video) | Optional | Owner tools: download progress and choosing a release |
 | [Prowlarr](https://prowlarr.com) and [qBittorrent](https://www.qbittorrent.org) | Optional | Owner tools: more releases to choose from |
 
-The TV or streaming box needs **Android TV or Google TV 8.0 or newer**.
+The TV or streaming box needs Android TV or Google TV 8.0 or newer.
 
 ### Set up the servers with one command
 
-If you don't run these services yet, Docker sets them all up on one always-on machine at home: a Linux PC, a NAS, or a Raspberry Pi 4 or 5 with the 64-bit Raspberry Pi OS. Setup is tested on Linux PCs. Docker Desktop on macOS and Windows should work too, but it isn't tested yet.
+If you don't run these services yet, Docker sets them all up on one always-on machine at home: a Linux PC, a NAS, or a Raspberry Pi 4 or 5 with the 64-bit Raspberry Pi OS. Setup is tested on Linux PCs. Docker Desktop on macOS and Windows may work, but it isn't tested.
 
 1. Install Docker and git. On a Raspberry Pi or a Debian or Ubuntu PC, run these two commands, then log out and back in:
 
@@ -68,7 +68,7 @@ If you don't run these services yet, Docker sets them all up on one always-on ma
 
    If it says "Permission denied", run `sudo cat config/credentials.env`.
 
-5. On your TV, install Starfish (see below) and sign in with `http://<address>:8096` for Jellyfin and `http://<address>:5055` for Seerr. If the machine runs Avahi or Bonjour, its `.local` name works too, for example `http://raspberrypi.local:8096`.
+5. Install Starfish on your TV as described under Install on your TV, then sign in with `http://<address>:8096` for Jellyfin and `http://<address>:5055` for Seerr. If the machine runs Avahi or Bonjour, its `.local` name works too, for example `http://raspberrypi.local:8096`.
 
 What setup makes, all connected to each other:
 
@@ -79,7 +79,7 @@ What setup makes, all connected to each other:
 
 To add films you already have, copy them into `starfish/deploy/data/media/movies`, one folder per film, such as `Heat (1995)/Heat (1995).mkv`. Shows go in `starfish/deploy/data/media/shows`, one folder per show with `Season 01` and so on inside it. Jellyfin watches these folders and adds new files by itself within a minute or so. To see them on the TV straight away, choose **Settings → Refresh library** in Starfish.
 
-To change the defaults, copy `deploy/.env.example` to `deploy/.env` before the first start. You can set the folders, user IDs, time zone, your own password, or `SEED_MOVIES=false` to skip the demo films. Running `docker compose up -d` again is safe: setup only adds what is missing, and retries a step that hits a network error.
+To change the defaults, copy `deploy/.env.example` to `deploy/.env` before the first start. You can set the folders, user IDs, time zone, your own password, or `SEED_MOVIES=false` to skip the demo films. You can run `docker compose up -d` again safely. Setup only adds what is missing, and it retries a step that hits a network error.
 
 If catalog search in Starfish comes back empty, Seerr's connection to TMDB, the movie database, dropped the request. Some home networks reset these connections now and then. Press **Check catalog again**.
 
@@ -91,14 +91,14 @@ Starfish is not on the Play Store yet, so install the APK yourself.
 
 1. On the TV, install **Downloader** by AFTVnews from the Play Store.
 2. Open **Settings → Device Preferences → Security & restrictions → Unknown sources** and allow **Downloader**.
-   On Google TV: open **Settings → System → About** and click **Android TV OS build** 7 times to turn on developer mode, then go to **Settings → Apps → Security & restrictions → Unknown sources**.
+   On Google TV, open **Settings → System → About** and click **Android TV OS build** 7 times to turn on developer mode. Then go to **Settings → Apps → Security & restrictions → Unknown sources**.
 3. In Downloader, enter this address and press **Go**:
    `https://github.com/prdpx7/starfish/releases/latest/download/starfish-tv.apk`
 4. When the download finishes, choose **Install**, then **Open**.
 
 ### Option B: ADB from a computer
 
-1. On the TV, turn on developer mode: open **Settings → System → About** and click **Android TV OS build** 7 times. Then turn on **Network debugging** or **USB debugging** in **Developer options**.
+1. On the TV, open **Settings → System → About** and click **Android TV OS build** 7 times to turn on developer mode. Then turn on **Network debugging** or **USB debugging** in **Developer options**.
 2. Find the TV's IP address under **Settings → Network & Internet**.
 3. Download `starfish-tv.apk` from the [latest release](https://github.com/prdpx7/starfish/releases/latest). With [platform-tools](https://developer.android.com/tools/releases/platform-tools) installed on your computer, run:
 
@@ -116,9 +116,9 @@ Starfish is not on the Play Store yet, so install the APK yourself.
 1. Enter your Jellyfin address with the port, for example `http://192.168.1.20:8096`. A `.local` name like `http://jellyfin.local:8096` also works if your server announces one with Avahi or Bonjour. Starfish looks these names up on your home network itself, since many TVs can't.
 2. Enter your Jellyfin username and password, then choose **Connect library**.
 3. To search and request, also enter your Seerr address, for example `http://192.168.1.20:5055`. Starfish signs in to Seerr with the same Jellyfin account.
-4. Extras are in **Settings → Owner tools**. If your Seerr account is an admin, **Use Radarr from Seerr** connects Radarr without typing a key.
+4. To connect Radarr, Prowlarr and qBittorrent, open **Settings → Owner tools**. If your Seerr account is an admin, **Use Radarr from Seerr** connects Radarr without typing a key.
 
-Passwords and API keys are stored encrypted, on the TV only.
+Starfish stores passwords and API keys encrypted, on the TV only.
 
 ## Build from source
 
@@ -133,11 +133,11 @@ adb install -r apps/tv/build/outputs/apk/release/tv-universal-release.apk
 
 The universal APK runs on any TV. The build also makes a smaller APK for each CPU type, and most TVs use `tv-armeabi-v7a-release.apk`. To check yours, run `adb shell getprop ro.product.cpu.abi`.
 
-Without signing variables, the release APK is signed with your local debug key. That is fine for your own TV. [CONTRIBUTING.md](CONTRIBUTING.md) covers release signing, tests and the project layout.
+Without signing variables, Gradle signs the release APK with your local debug key. That is fine for your own TV. [CONTRIBUTING.md](CONTRIBUTING.md) covers release signing, tests and the project layout.
 
 ## Project status
 
-The **Android TV app** is the main client. It is tested on the Android TV emulator and on a Sony BRAVIA running Android TV 12. The **Android phone** and **iOS** apps share the same Kotlin core and are early alphas.
+The Android TV app is the main client. It is tested on the Android TV emulator and on a Sony BRAVIA running Android TV 12. The Android phone and iOS apps share the same Kotlin core and are early alphas.
 
 ## Contributing
 
@@ -149,6 +149,6 @@ Starfish is free software under the [GNU General Public License v3.0](LICENSE).
 
 ## Credits
 
-Audio that the TV can't decode itself, such as DTS and TrueHD, is decoded on the TV by Jellyfin's [FFmpeg decoder for Media3](https://github.com/jellyfin/jellyfin-androidx-media) (GPL-3.0), the same one the official Jellyfin app uses. Icons from [Material Icons](https://github.com/google/material-design-icons) (Apache 2.0). Wordmark set in [Ubuntu Sans](https://github.com/canonical/Ubuntu-Sans-fonts) (Ubuntu Font Licence). See [apps/tv/THIRD_PARTY_NOTICES.md](apps/tv/THIRD_PARTY_NOTICES.md).
+Jellyfin's [FFmpeg decoder for Media3](https://github.com/jellyfin/jellyfin-androidx-media) (GPL-3.0) decodes audio that the TV can't, such as DTS and TrueHD. The official Jellyfin app uses the same decoder. Icons from [Material Icons](https://github.com/google/material-design-icons) (Apache 2.0). Wordmark set in [Ubuntu Sans](https://github.com/canonical/Ubuntu-Sans-fonts) (Ubuntu Font Licence). See [apps/tv/THIRD_PARTY_NOTICES.md](apps/tv/THIRD_PARTY_NOTICES.md).
 
 Starfish is not affiliated with Jellyfin, Seerr, Radarr, Prowlarr or qBittorrent.

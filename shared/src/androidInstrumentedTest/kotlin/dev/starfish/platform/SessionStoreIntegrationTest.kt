@@ -58,7 +58,7 @@ class SessionStoreIntegrationTest {
     private fun unreadable(value: String) {
         val failure = assertThrows(IllegalStateException::class.java) { SessionStore(context).read() }
         assertEquals(value, envelope())
-        assertTrue(failure.message.orEmpty().contains("Retry protected storage"))
+        assertTrue(failure.message.orEmpty().contains("Retry before you change accounts"))
         assertNull(failure.cause)
         assertFalse(failure.message.orEmpty().contains(sample.token))
         assertFalse(failure.message.orEmpty().contains(value))

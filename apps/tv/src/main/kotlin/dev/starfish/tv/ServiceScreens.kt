@@ -692,7 +692,7 @@ private fun LazyListScope.releaseChoices(
     if (search == null) return
     item {
         Text(if (search.candidates.isEmpty()) "This search found no releases for “${request.title}”. Others may still exist. Checked ${metadataTime(search.checkedAt)}"
-            else "${search.candidates.size} releases for “${request.title}” · Checked ${metadataTime(search.checkedAt)}",
+            else "${search.candidates.size} releases for “${request.title}”, checked ${metadataTime(search.checkedAt)}",
             color = Secondary, fontSize = 15.sp, lineHeight = 22.sp)
     }
     items(search.candidates, key = { "${it.fromRadarr}:${it.indexerId}:${it.guid}" }) { candidate ->

@@ -327,7 +327,7 @@ class Seerr(private val client: HttpClient) {
                 // Reconcile a lost acknowledgment, but never repeat the POST automatically.
                 val found = existing(s, title(s, item.type, item.id), item.type, seasons)
                 if (found != null) RequestReceipt(found.id, found.status)
-                else throw SeerrException("The request was not confirmed. Check Requests before trying again.")
+                else throw SeerrException("Seerr didn’t confirm the request. Check Requests before you try again.")
             }
         }
     }
@@ -367,9 +367,9 @@ class Seerr(private val client: HttpClient) {
                 val message = runCatching {
                     StarfishJson.parseToJsonElement(e.response.bodyAsText()).jsonObject["message"]?.jsonPrimitive?.contentOrNull
                 }.getOrNull()?.take(200)
-                SeerrException("Seerr rejected this request (HTTP 400)${message?.let { ": $it" }.orEmpty()}")
+                SeerrException("Seerr rejected this request${message?.let { ". Seerr says: $it" }.orEmpty()}")
             }
-            else -> SeerrException("Seerr could not complete this action (HTTP ${e.response.status.value}). Try again.")
+            else -> SeerrException("Seerr couldn’t do this and answered with error ${e.response.status.value}. Try again.")
         }
     }
 }

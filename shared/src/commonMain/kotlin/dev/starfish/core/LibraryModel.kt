@@ -176,7 +176,7 @@ open class LibraryModel(
                 e.rethrowIfCancelled()
                 mutable.update {
                     if (it.session == session && it.autoplay == enabled)
-                        it.copy(autoplay = previous, error = "Autoplay could not be saved. Your previous preference is kept.")
+                        it.copy(autoplay = previous, error = "Starfish couldn’t save autoplay. It keeps your previous choice.")
                     else it
                 }
             }
@@ -262,7 +262,7 @@ open class LibraryModel(
                 cacheLease?.let(cache::invalidate)
                 cacheLease = null
                 mutable.value = LibraryState(booting = false, startupFailed = true,
-                    error = "Saved connections could not be opened. Retry secure storage before signing in. No credentials were replaced.")
+                    error = "Starfish couldn’t open your saved connections. Retry before you sign in. Your saved sign-in is unchanged.")
             }
         }
     }
@@ -311,7 +311,7 @@ open class LibraryModel(
     } catch (e: Exception) {
         e.rethrowIfCancelled()
         mutable.value = LibraryState(booting = false, startupFailed = true, connectionRemovalPending = true,
-            error = "Connection removal could not be verified. Viewing and sign-in stay closed; retry removal. The saved credentials may still exist on this device.")
+            error = "Starfish couldn’t confirm that it removed the connection. Viewing and sign-in stay closed until you retry the removal. The saved sign-in may still be on this device.")
         false
     }
 
@@ -422,7 +422,7 @@ open class LibraryModel(
                                 total = page.total,
                                 cached = partial,
                                 cachedAt = if (partial) it.cachedAt else observedAt,
-                                error = if (partial) "Some library rows could not be refreshed. Previously loaded rows are kept." else null,
+                                error = if (partial) "Some rows didn’t refresh. Starfish keeps the rows it loaded before." else null,
                             )
                         }
                         loadedAt = app.clock.elapsedMillis()
@@ -1016,7 +1016,7 @@ open class LibraryModel(
             cacheLease = cache.activate(s)
             loadedAt = 0; requestsAt = 0; catalogAt = 0; catalogQuery = null
             mutable.update { it.copy(items = emptyList(), resume = emptyList(), favorites = emptyList(), catalog = emptyList(), requests = emptyList(), cached = false, cachedAt = null, catalogCachedAt = null, requestsCachedAt = null, busy = false,
-                error = if (purged) null else "The metadata cache could not be cleared. Live library access is still available.") }
+                error = if (purged) null else "Starfish couldn’t clear the saved browsing data. Your library still loads from the server.") }
             if (purged) refresh(force = true)
         }
     }
@@ -1154,7 +1154,7 @@ open class LibraryModel(
             try {
                 val current = seerr.detail(s, item)
                 val library = app.availability.check(s, current)
-                check(library.confirmed && library.match == null) { "Library availability changed or could not be confirmed. Check the title again before requesting." }
+                check(library.confirmed && library.match == null) { "Starfish couldn’t confirm whether this title is in your library. Check again before you request it." }
                 val receipt = seerr.request(s, current, seasons, profile)
                 ensureActive()
                 if (!isCurrent(s)) return@launch
@@ -1504,7 +1504,7 @@ open class LibraryModel(
                 e is ClientRequestException && e.response.status.value in listOf(401, 403) ->
                     "Access was denied. Check your sign-in and Jellyfin permissions."
                 e is io.ktor.client.plugins.ResponseException ->
-                    "The server could not complete this action (HTTP ${e.response.status.value}). Try again."
+                    "The server couldn’t do this and answered with error ${e.response.status.value}. Try again."
                 e is IllegalArgumentException -> e.message ?: "Check the server address."
                 e is IllegalStateException ->
                     e.message ?: "The server could not complete this action."

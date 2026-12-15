@@ -55,7 +55,7 @@ class SessionStore(private val context: Context) : SessionPersistence {
         } catch (_: Exception) {
             // A locked/unavailable key is not proof of corruption. Preserve the encrypted
             // connection and let the common startup state offer retry, never silent replacement.
-            throw IllegalStateException("Unable to read the saved secure connection. Retry protected storage before changing accounts.")
+            throw IllegalStateException("Starfish couldn’t read the saved connection. Retry before you change accounts.")
         }
     }
 
@@ -71,11 +71,11 @@ class SessionStore(private val context: Context) : SessionPersistence {
                     Base64.NO_WRAP,
                 )
         check(preferences.edit().putString("encrypted", value).commit()) {
-            "Unable to save the session securely."
+            "Starfish couldn’t save the sign-in securely."
         }
     }
 
     override fun clear() {
-        check(preferences.edit().clear().commit()) { "Unable to remove the saved session." }
+        check(preferences.edit().clear().commit()) { "Starfish couldn’t remove the saved sign-in." }
     }
 }

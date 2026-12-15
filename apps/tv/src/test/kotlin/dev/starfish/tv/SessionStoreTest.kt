@@ -40,7 +40,7 @@ class SessionStoreTest {
         preferences.edit().putString("encrypted", encoded).commit()
         val failure = assertThrows(IllegalStateException::class.java) { store().read() }
         assertEquals(encoded, preferences.getString("encrypted", null))
-        assertTrue(failure.message.orEmpty().contains("Retry protected storage"))
+        assertTrue(failure.message.orEmpty().contains("Retry before you change accounts"))
         assertFalse(failure.message.orEmpty().contains(encoded))
     }
 

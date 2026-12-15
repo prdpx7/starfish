@@ -89,7 +89,7 @@ class LibraryModelTest {
         await(model) { !it.booting && it.session != null }
         model.play(MediaItem("private-item-id", "Movie"))
         val failed = await(model) { !it.busy && it.error != null }
-        assertEquals("The server could not complete this action (HTTP 400). Try again.", failed.error)
+        assertEquals("The server couldn’t do this and answered with error 400. Try again.", failed.error)
         assertFalse(failed.error!!.contains("private-"))
         assertNull(failed.playback)
     }
@@ -315,7 +315,7 @@ class LibraryModelTest {
         val model = owner(settings = settings).model
         await(model) { !it.booting && !it.loading && it.items.isNotEmpty() }
         model.setAutoplay(true)
-        val failed = await(model) { it.error?.contains("Autoplay could not be saved") == true }
+        val failed = await(model) { it.error?.contains("couldn’t save autoplay") == true }
         assertFalse(failed.autoplay)
         assertFalse(settings.value)
     }
@@ -346,7 +346,7 @@ class LibraryModelTest {
         assertNull(failed.session)
         assertTrue(failed.items.isEmpty())
         assertTrue(failed.connectionRemovalPending)
-        assertTrue(failed.error.orEmpty().contains("saved credentials may still exist"))
+        assertTrue(failed.error.orEmpty().contains("saved sign-in may still be on this device"))
         assertEquals(session, store.value)
         model.restoreSession() // A read-only retry must not undo explicit sign-out intent.
         assertNull(model.snapshot().session)
@@ -422,7 +422,7 @@ class LibraryModelTest {
         assertFalse(failed.confirmConnectionReset)
         assertEquals(session, store.value)
         assertEquals(1, store.clears)
-        assertTrue(failed.error.orEmpty().contains("could not be verified"))
+        assertTrue(failed.error.orEmpty().contains("couldn’t confirm that it removed the connection"))
         store.failRead = false // Credentials becoming readable is not consent to restore them.
         model.restoreSession()
         model.login(session.server, "other", "unused")

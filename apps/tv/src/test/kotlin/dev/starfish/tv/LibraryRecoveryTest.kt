@@ -328,7 +328,7 @@ class LibraryRecoveryTest {
         app.metadata.writableDatabase.execSQL("DROP TABLE metadata")
         model.clearMetadataCache()
         await("Failed purge remained busy") { !model.state.value.busy && model.state.value.error != null }
-        assertTrue(model.state.value.error.orEmpty().contains("could not be cleared"))
+        assertTrue(model.state.value.error.orEmpty().contains("couldn’t clear the saved browsing data"))
         assertNotNull(model.state.value.session)
     }
 

@@ -173,8 +173,8 @@ private fun ConnectionRecovery(state: LibraryState, model: LibraryModel) {
             fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
         Notice(state.error)
         Text(if (state.connectionRemovalPending)
-            "Sign-in stays closed until removal is verified. Retrying will not reopen the previous viewer."
-            else "Retry protected storage first. If the connection cannot be recovered, you can remove its saved credentials and sign in again.", color = Secondary)
+            "Sign-in stays closed until Starfish confirms the removal. Retrying won’t reopen the previous account."
+            else "Retry first. If Starfish still can’t open the saved connection, remove its saved sign-in and sign in again.", color = Secondary)
         Button(onClick = model::retrySavedConnection, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
             Text(if (state.busy) "Removing saved connection…" else if (state.connectionRemovalPending) "Retry removal" else "Retry saved connection")
         }

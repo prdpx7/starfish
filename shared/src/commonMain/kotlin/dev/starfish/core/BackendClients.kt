@@ -228,7 +228,7 @@ class BackendClients(private val client: HttpClient) {
             HttpStatusCode.OK, HttpStatusCode.Created -> Unit
             HttpStatusCode.NotFound -> error("Radarr no longer has this search result. Search again.")
             HttpStatusCode.Conflict -> error("The indexer did not hand over this release. Choose another or search again.")
-            else -> error("Radarr could not start this download (HTTP ${response.status.value}).")
+            else -> error("Radarr couldn’t start this download and answered with error ${response.status.value}.")
         }
     }
 
