@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/banner.svg" alt="Starfish" width="480"></p>
 
-<p align="center"><b>An Android TV app for your Jellyfin library.</b><br>
-Watch, find and request movies with the TV remote, all in one app.</p>
+<p align="center"><b>A fast Android TV player for your Jellyfin library.</b><br>
+Watch your own films and shows with the TV remote.</p>
 
 <p align="center"><img src="docs/images/home.jpg" alt="Starfish home screen" width="900"></p>
 
@@ -9,16 +9,18 @@ Watch, find and request movies with the TV remote, all in one app.</p>
 
 - **Watch.** Starfish plays files directly from Jellyfin, including 4K, HDR10 and Dolby Vision when your TV supports them. DTS and TrueHD sound plays even on TVs that can't decode it, so your server doesn't have to convert it. You get resume, chapters, audio and subtitle tracks, and a subtitle size setting.
 - **Browse.** Home opens on your newest title, then Continue watching, new additions, picks based on what you watched, and your largest genres. The artwork and details follow the title in focus.
-- **Request.** Search the catalog through Seerr and request a movie. Starfish shows each step until it is ready to play: requested, sent to Radarr, downloading with percent and time left, imported, and available.
-- **Choose a release.** Pick the release yourself when Radarr's choice is wrong or missing. Add Prowlarr and qBittorrent to search more widely.
+- **Request.** If you run Seerr, search its catalog and request a title. Starfish shows each step until the title is ready to play.
+- **Owner tools.** If you run Radarr, see a download's progress and why it is stuck, and choose a different release when Radarr's choice is wrong.
 
 Starfish connects straight to the servers you already run. It has no server, account or cloud of its own.
 
-<p align="center"><img src="docs/images/browse.gif" alt="Browsing Home: the artwork and details follow the title in focus" width="800"></p>
+**Use it with media you have the right to watch.** Starfish includes no films and points to no source of them. The server setup below adds one source only, the Internet Archive's public domain and Creative Commons films.
+
+<p align="center"><img src="docs/images/browse.webp" alt="Browsing Home: the artwork and details follow the title in focus" width="900"></p>
 
 | Title details | Player menus stay clear of the picture |
 |---|---|
-| <img src="docs/images/details.jpg" alt="Title details"> | <img src="docs/images/player.jpg" alt="Player with audio menu"> |
+| <img src="docs/images/details.jpg" alt="Title details"> | <img src="docs/images/player.jpg" alt="Player with the subtitles menu and its text size option"> |
 
 | Search and request | Request progress |
 |---|---|
@@ -30,8 +32,8 @@ Starfish connects straight to the servers you already run. It has no server, acc
 |---|---|---|
 | [Jellyfin](https://jellyfin.org) 10.9 or newer | Yes | Sign-in, library, playback, progress |
 | [Seerr](https://github.com/seerr-team/seerr) or Jellyseerr | Optional | Search and requests. Signs in with your Jellyfin account. |
-| [Radarr](https://radarr.video) | Optional | Download progress and choosing a release |
-| [Prowlarr](https://prowlarr.com) and [qBittorrent](https://www.qbittorrent.org) | Optional | Wider release search when Radarr finds nothing suitable |
+| [Radarr](https://radarr.video) | Optional | Owner tools: download progress and choosing a release |
+| [Prowlarr](https://prowlarr.com) and [qBittorrent](https://www.qbittorrent.org) | Optional | Owner tools: more releases to choose from |
 
 The TV or streaming box needs **Android TV or Google TV 8.0 or newer**.
 
@@ -72,7 +74,7 @@ What setup makes, all connected to each other:
 
 - Jellyfin on port 8096, with an admin account and Movies and Shows libraries.
 - Seerr on port 5055, signed in with Jellyfin and connected to Radarr for movies and Sonarr for shows.
-- Radarr on 7878, Sonarr on 8989, Prowlarr on 9696 and qBittorrent on 8080 with its web UI. They import `.srt` subtitles, ask Jellyfin to rescan after every download, and search the public [Internet Archive](https://archive.org) indexer. That indexer has free public domain and Creative Commons films, such as *Big Buck Bunny*, so requests work right away. You can add other indexers in Prowlarr.
+- Radarr on 7878, Sonarr on 8989, Prowlarr on 9696 and qBittorrent on 8080 with its web UI. They import `.srt` subtitles, ask Jellyfin to rescan after every download, and search the public [Internet Archive](https://archive.org) indexer. That indexer has only free public domain and Creative Commons films, such as *Big Buck Bunny*, so requests work right away.
 - Three Blender open movies as demo films, about 430 MB in all: *Elephants Dream* (2006), *Sintel* (2010) and *Tears of Steel* (2012). Each is (CC) Blender Foundation, [CC BY](https://creativecommons.org/licenses/by/3.0/), downloaded from the [Internet Archive](https://archive.org).
 
 To add films you already have, copy them into `starfish/deploy/data/media/movies`, one folder per film, such as `Heat (1995)/Heat (1995).mkv`. Shows go in `starfish/deploy/data/media/shows`, one folder per show with `Season 01` and so on inside it. Jellyfin watches these folders and adds new files by itself within a minute or so. To see them on the TV straight away, choose **Settings → Refresh library** in Starfish.
